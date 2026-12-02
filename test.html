@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<!-- Self-check: open via a local server; writes PASS/FAIL into #out. Plays no sound. -->
+<meta charset="utf-8"><title>BeatSync self-test</title>
+<pre id="out">running</pre>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+<script type="module">
+import { analyze } from './analyze.js';
+const out = document.getElementById('out');
+try {
+  await tf.setBackend('cpu');
+  const lines = [];
+  let ok = true;
+  for (const bpm of [90, 120]) {
+    const bytes = await (await fetch(`test/click${bpm}.wav`)).arrayBuffer();
+    // 48 kHz context on purpose: analyze() must resample to 44.1 kHz itself.
+    const buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes);
+    const r = await analyze(buf);
+    const bpmOk = Math.abs(r.bpm - bpm) <= 1;
+    const moodOk = Object.values(r.moods).every(v => v >= 0 && v <= 1);
+    const ticksOk = r.ticks.length > 30;
+    ok &&= bpmOk && moodOk && ticksOk;
+    lines.push(`${bpm}: got ${r.bpm.toFixed(2)} bpm, ${r.ticks.length} ticks, moods ${JSON.stringify(Object.fromEntries(Object.entries(r.moods).map(([k, v]) => [k, +v.toFixed(3)])))} ${bpmOk && moodOk && ticksOk ? 'ok' : 'BAD'}`);
+  }
+  out.textContent = (ok ? 'PASS\n' : 'FAIL\n') + lines.join('\n');
+} catch (e) { out.textContent = 'FAIL\n' + (e.stack || e); }
+</script>
