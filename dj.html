@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeatSync AI · DJ mode</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  main { max-width: 1100px; }
+  .decks { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .deck h2 { margin: 0 0 6px; font-size: 1.1em; display: flex; justify-content: space-between; }
+  .deck .bpm { font-size: 2em; font-weight: 700; }
+
+  .deck canvas { height: 110px; margin: 8px 0; }
+  .knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; font-size: .8em; color: #aaa; }
+  .knobs label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .knobs input { width: 100%; min-width: 0; padding: 0; }
+  .tempo { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
+  .beat { width: 14px; height: 14px; border-radius: 50%; background: #333; display: inline-block; }
+  .xf { text-align: center; margin: 18px auto; max-width: 500px; }
+  .xf input { width: 100%; }
+  .dstatus { color: #fc6; min-height: 1.3em; font-size: .9em; }
+  @media (max-width: 760px) { .decks { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>BeatSync <span>AI</span> · DJ</h1>
+  <nav class="row"><a href="./">Light show &amp; game</a> <a href="dj.html" aria-current="page">DJ mode</a></nav>
+  <p class="sub">Load a song on each deck. The AI beat tracker marks every beat so SYNC can match tempos and line up the beats.</p>
+</header>
+<main>
+  <div class="decks" id="decks"></div>
+  <div class="xf card">
+    <label for="xf">Crossfader</label>
+    <input type="range" id="xf" min="0" max="1" step="0.01" value="0.5">
+    <div class="row" style="justify-content:space-between"><span>A</span><span>B</span></div>
+  </div>
+  <p class="note">
+    Tips: start deck A, load deck B, press SYNC on B, then play B and slide the crossfader over.
+    SYNC lines the beats up once; songs drift apart slowly, so nudge with ◀ ▶ if they flam.
+  </p>
+</main>
+<footer>
+  Beat tracking: <a href="https://mtg.github.io/essentia.js/">Essentia.js</a> (AGPL-3.0). Songs never leave your computer.
+</footer>
+<script type="module" src="dj.js"></script>
+</body>
+</html>

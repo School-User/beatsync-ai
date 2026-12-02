@@ -8,6 +8,10 @@ Intro to AI final project. Pick a song and the page:
   (keys A S D F G, 1-5, or tap) with Easy / Normal / Hard charts, combo multiplier up to x4, and a graded results screen,
 - lets you type the song's real BPM to see how far off the AI was.
 
+**DJ mode** (`dj.html`): two decks with tempo (±16%, key lock), 3-band EQ, volume, an equal-power
+crossfader, scrolling waveforms with the AI's beat markers, and SYNC, which matches deck tempos
+(handling half/double-tempo readings) and lines up the beats once.
+
 Everything runs in the browser, so it works on GitHub Pages. Songs never leave your computer.
 
 ## Run locally
@@ -28,13 +32,16 @@ like kicks and bass go left, brighter ones like hi-hats and vocals go right.
 
 `python3 test/make_clicks.py` makes 90 and 120 BPM kick-drum tracks. Serve the folder and open
 `/test.html`: it prints `PASS` when both BPMs come back within 1 BPM and all mood scores are 0-1.
-`node test/chart.test.mjs` checks the note charts and scoring.
+`node test/chart.test.mjs` checks the note charts and scoring; `node test/beats.test.mjs` checks SYNC math.
 
 ## Files
 
 - `index.html`: page and styles
 - `app.js`: UI and light show
 - `game.js`: rhythm game (chart builder + highway)
+- `dj.html`, `dj.js`: DJ mode
+- `beats.js`: shared beat math (phase, sync)
+- `style.css`: shared styles
 - `analyze.js`: audio analysis (beat tracking + mood models)
 - `models/`: MusiCNN (MSD) classifiers in TensorFlow.js format
 
@@ -47,4 +54,5 @@ like kicks and bass go left, brighter ones like hi-hats and vocals go right.
 ## Not done yet
 
 - Microphone input (live beat tracking is a different problem).
+- DJ SYNC aligns once; tracks drift slowly (use the nudge buttons).
 - Analysis runs on the main thread; the page pauses while it works (about 15 s beat + a few seconds per mood model on a normal laptop, longer without a GPU).

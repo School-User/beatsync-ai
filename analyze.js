@@ -40,7 +40,7 @@ export async function resample(buffer, rate) {
 
 const repaint = () => new Promise(r => setTimeout(r, 30));
 
-export async function analyze(buffer, status = () => {}) {
+export async function analyze(buffer, status = () => {}, { mood = true } = {}) {
   status('Preparing audio...');
   await repaint();
   const s44 = await resample(buffer, 44100);
@@ -70,6 +70,9 @@ export async function analyze(buffer, status = () => {}) {
   }
   for (let i = 0; i < energy.length; i++) energy[i] /= peak;
 
+  const base = { bpm, confidence, ticks, energy, bright, energyRate: 44100 / win, duration: buffer.duration };
+  if (!mood) { status(''); return base; }
+
   status('Listening for mood (neural networks)...');
   await repaint();
   // ponytail: mood from one 30 s chunk around the middle of the song; average whole song if it misjudges.
@@ -85,5 +88,5 @@ export async function analyze(buffer, status = () => {}) {
     moods[label] = preds.reduce((a, p) => a + p[idx], 0) / preds.length;
   }
   status('');
-  return { bpm, confidence, ticks, moods, energy, bright, energyRate: 44100 / win, duration: buffer.duration };
+  return { ...base, moods };
 }

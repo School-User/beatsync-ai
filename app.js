@@ -1,4 +1,5 @@
 import { analyze } from './analyze.js';
+import { lastTick } from './beats.js';
 import { Game, makeChart, KEYS, KEY_LABELS } from './game.js';
 
 const $ = id => document.getElementById(id);
@@ -13,7 +14,7 @@ $('file').addEventListener('change', async e => {
   A = null;
   $('results').style.display = 'none';
   try {
-    const buf = await new AudioContext().decodeAudioData(await f.arrayBuffer());
+    const buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await f.arrayBuffer());
     A = await analyze(buf, s => ($('status').textContent = s));
   } catch (err) {
     $('status').textContent = `Could not analyze that file: ${err.message || err}`;
@@ -69,14 +70,7 @@ function resetGame() {
 }
 
 // ---- helpers ----
-function lastTickBefore(t) {           // binary search: index of last tick <= t
-  let lo = 0, hi = A.ticks.length - 1, ans = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (A.ticks[mid] <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1;
-  }
-  return ans;
-}
+const lastTickBefore = t => lastTick(A.ticks, t);
 function moodHue() {                    // average the mood colors on the color wheel
   const hues = { happy: 50, sad: 220, relaxed: 140, aggressive: 0, danceable: 300 };
   let x = 0, y = 0;

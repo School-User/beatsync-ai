@@ -4,33 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BeatSync AI</title>
-<style>
-  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-  body { margin: 0; background: #0b0b12; color: #eee; }
-  header, main, footer { max-width: 900px; margin: 0 auto; padding: 0 16px; }
-  h1 { margin: 20px 0 4px; } h1 span { color: #f0c; }
-  .sub { color: #aaa; margin: 0 0 16px; }
-  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 10px 0; }
-  button, input, select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid #444; background: #1a1a26; color: #eee; }
-  button[aria-pressed="true"] { background: #f0c; color: #000; }
-  #status { color: #fc6; min-height: 1.4em; }
-  #results { display: none; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .card { background: #151520; border-radius: 12px; padding: 12px 16px; }
-  .big { font-size: 2.4em; font-weight: 700; }
-  .note { color: #999; font-size: .85em; }
-  .bar { display: grid; grid-template-columns: 90px 1fr 44px; gap: 8px; align-items: center; margin: 4px 0; }
-  .bar div { height: 10px; background: #333; border-radius: 5px; overflow: hidden; }
-  .bar i { display: block; height: 100%; background: #f0c; }
-  canvas { width: 100%; height: auto; display: block; border-radius: 12px; background: #000; margin: 12px 0; touch-action: manipulation; }
-  audio { width: 100%; }
-  footer { color: #777; font-size: .8em; padding: 24px 16px; }
-  a { color: #f9c; }
-  @media (max-width: 600px) { #results { grid-template-columns: 1fr; } }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>BeatSync <span>AI</span></h1>
+  <nav class="row"><a href="./" aria-current="page">Light show &amp; game</a> <a href="dj.html">DJ mode</a></nav>
   <p class="sub">Pick a song. AI finds the beat and the mood, then runs a light show or a rhythm game to match.</p>
 </header>
 <main>
