@@ -53,12 +53,18 @@ export async function analyze(buffer, status = () => {}) {
   const bpm = r.bpm, confidence = r.confidence;
   vec.delete?.();
 
-  // Loudness envelope (RMS per ~23 ms) for the visuals.
-  const win = 1024, energy = new Float32Array(Math.floor(s44.length / win));
+  // Per ~23 ms window: loudness (RMS) for the visuals, brightness (zero-crossing rate)
+  // so the game can put bright sounds (hi-hats, vocals) and dark ones (kicks, bass) in different lanes.
+  const win = 1024, n = Math.floor(s44.length / win);
+  const energy = new Float32Array(n), bright = new Float32Array(n);
   let peak = 1e-9;
-  for (let i = 0; i < energy.length; i++) {
-    let sum = 0;
-    for (let j = i * win; j < (i + 1) * win; j++) sum += s44[j] * s44[j];
+  for (let i = 0; i < n; i++) {
+    let sum = 0, zc = 0;
+    for (let j = i * win; j < (i + 1) * win; j++) {
+      sum += s44[j] * s44[j];
+      if (j > i * win && (s44[j] >= 0) !== (s44[j - 1] >= 0)) zc++;
+    }
+    bright[i] = zc / win;
     energy[i] = Math.sqrt(sum / win);
     peak = Math.max(peak, energy[i]);
   }
@@ -79,5 +85,5 @@ export async function analyze(buffer, status = () => {}) {
     moods[label] = preds.reduce((a, p) => a + p[idx], 0) / preds.length;
   }
   status('');
-  return { bpm, confidence, ticks, moods, energy, energyRate: 44100 / win, duration: buffer.duration };
+  return { bpm, confidence, ticks, moods, energy, bright, energyRate: 44100 / win, duration: buffer.duration };
 }

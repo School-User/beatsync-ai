@@ -4,7 +4,8 @@ Intro to AI final project. Pick a song and the page:
 
 - finds the **tempo (BPM) and every beat** with Essentia's beat tracker (signal processing, not a neural net),
 - rates the **mood** (happy, sad, relaxed, aggressive) and **danceability** with five MusiCNN neural networks,
-- runs a **light show** (pulses on each beat, colored by mood) or a **rhythm game** (hit Space/tap on the beats the AI found),
+- runs a **light show** (pulses on each beat, colored by mood) or a **rhythm game**: a 5-lane note highway
+  (keys A S D F G, 1-5, or tap) with Easy / Normal / Hard charts, combo multiplier up to x4, and a graded results screen,
 - lets you type the song's real BPM to see how far off the AI was.
 
 Everything runs in the browser, so it works on GitHub Pages. Songs never leave your computer.
@@ -17,15 +18,23 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 (Opening `index.html` as a file won't work: ES modules and the models need http.)
 
+## How the game makes its notes
+
+Notes go on the beats the beat tracker found (Easy: every other beat, Hard: plus loud half-beats).
+Each note's lane comes from how bright the sound is at that moment (zero-crossing rate): darker sounds
+like kicks and bass go left, brighter ones like hi-hats and vocals go right.
+
 ## Self-test
 
 `python3 test/make_clicks.py` makes 90 and 120 BPM kick-drum tracks. Serve the folder and open
 `/test.html`: it prints `PASS` when both BPMs come back within 1 BPM and all mood scores are 0-1.
+`node test/chart.test.mjs` checks the note charts and scoring.
 
 ## Files
 
 - `index.html`: page and styles
-- `app.js`: UI, light show, rhythm game
+- `app.js`: UI and light show
+- `game.js`: rhythm game (chart builder + highway)
 - `analyze.js`: audio analysis (beat tracking + mood models)
 - `models/`: MusiCNN (MSD) classifiers in TensorFlow.js format
 

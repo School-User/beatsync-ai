@@ -1,4 +1,5 @@
 import { analyze } from './analyze.js';
+import { Game, makeChart, KEYS, KEY_LABELS } from './game.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio'), cv = $('cv'), g = cv.getContext('2d');
@@ -48,13 +49,23 @@ for (const m of ['show', 'game']) $(m).addEventListener('click', () => {
   mode = m;
   $('show').setAttribute('aria-pressed', m === 'show');
   $('game').setAttribute('aria-pressed', m === 'game');
+  $('level').hidden = m !== 'game';
+  cv.height = m === 'game' ? 560 : 420;
   resetGame();
 });
+$('level').addEventListener('change', resetGame);
 audio.addEventListener('seeked', resetGame);
+audio.addEventListener('play', () => { if (audio.currentTime < 0.5 || ended) resetGame(); ended = false; });
+audio.addEventListener('ended', () => { ended = true; });
 
+let ended = false;
 function resetGame() {
-  game = { hit: new Set(), missed: 0, score: 0, combo: 0, flash: '', flashT: -9 };
-  $('hint').textContent = mode === 'game' ? 'Press Space, tap, or click on each beat.' : '';
+  if (!A) return;
+  game = new Game(makeChart(A, $('level').value));
+  if (audio.currentTime > 0.5) game.skipTo(audio.currentTime);
+  ended = false;
+  $('hint').textContent = mode === 'game'
+    ? `${game.notes.length} notes. Press play, then hit ${KEY_LABELS.join(' ')} (or tap the lanes) as notes reach the circles.` : '';
 }
 
 // ---- helpers ----
@@ -78,29 +89,18 @@ function moodHue() {                    // average the mood colors on the color 
 const energyAt = t => A.energy[Math.min(A.energy.length - 1, Math.floor(t * A.energyRate))] || 0;
 
 // ---- game input ----
-const WINDOW = 0.1; // seconds either side of a beat
-function tap() {
-  if (mode !== 'game' || !A || audio.paused) return;
-  const t = audio.currentTime;
-  const i = lastTickBefore(t);
-  const best = [i, i + 1].filter(j => j >= 0 && j < A.ticks.length && !game.hit.has(j))
-    .sort((a, b) => Math.abs(A.ticks[a] - t) - Math.abs(A.ticks[b] - t))[0];
-  const d = best === undefined ? 9 : Math.abs(A.ticks[best] - t);
-  if (d <= WINDOW) {
-    game.hit.add(best);
-    game.combo++;
-    game.score += (d < 0.04 ? 300 : 100) * Math.min(1 + Math.floor(game.combo / 10), 4);
-    game.flash = d < 0.04 ? 'PERFECT' : 'GOOD';
-  } else {
-    game.combo = 0;
-    game.flash = 'MISS';
-  }
-  game.flashT = t;
-}
+const playing = () => mode === 'game' && game && !audio.paused;
 addEventListener('keydown', e => {
-  if (e.code === 'Space' && mode === 'game' && e.target.tagName !== 'INPUT') { e.preventDefault(); tap(); }
+  const lane = KEYS.indexOf(e.code) >= 0 ? KEYS.indexOf(e.code) : ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
+  if (lane < 0 || e.repeat || e.target.tagName === 'INPUT' || !playing()) return;
+  e.preventDefault();
+  game.press(lane, audio.currentTime);
 });
-cv.addEventListener('pointerdown', tap);
+cv.addEventListener('pointerdown', e => {
+  if (!playing()) return;
+  const r = cv.getBoundingClientRect();
+  game.press(game.laneAt((e.clientX - r.left) * cv.width / r.width, cv.width), audio.currentTime);
+});
 
 // ---- drawing ----
 function draw() {
@@ -126,24 +126,8 @@ function draw() {
     g.fillStyle = `hsl(${hue} 100% ${60 + pulse * 30}%)`;
     g.beginPath(); g.arc(W / 2, H / 2, 20 + pulse * 40 + e * 30, 0, Math.PI * 2); g.fill();
   } else {
-    const hitY = H - 70, speed = 260; // px per second
-    g.fillStyle = '#fff3'; g.fillRect(0, hitY - 2, W, 4);
-    for (let j = Math.max(0, i - 2); j < A.ticks.length && A.ticks[j] < t + H / speed; j++) {
-      const dt = A.ticks[j] - t;
-      if (dt < -WINDOW && !game.hit.has(j) && j > (game.lastMissed ?? -1)) {
-        game.missed++; game.combo = 0; game.lastMissed = j; game.flash = 'MISS'; game.flashT = t;
-      }
-      if (game.hit.has(j)) continue;
-      g.fillStyle = `hsl(${(hue + j * 15) % 360} 90% 60%)`;
-      g.fillRect(W / 2 - 60, hitY - dt * speed - 12, 120, 24);
-    }
-    g.fillStyle = '#fff'; g.font = 'bold 22px system-ui'; g.textAlign = 'left';
-    g.fillText(`Score ${game.score}   Combo ${game.combo}   Hits ${game.hit.size}   Misses ${game.missed}`, 16, 34);
-    if (t - game.flashT < 0.4) {
-      g.textAlign = 'center'; g.font = 'bold 40px system-ui';
-      g.fillStyle = game.flash === 'MISS' ? '#f55' : '#5f8';
-      g.fillText(game.flash, W / 2, hitY - 60);
-    }
+    game.update(audio.currentTime);
+    game.draw(g, W, H, t, ended);
   }
 }
 draw();
