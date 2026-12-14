@@ -1,9 +1,19 @@
 import { bindTrack } from './track.js';
 import { createStage } from './stage.js';
+import { bindHead } from './head.js';
+import { createSpatial } from './spatial.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
-const stage = createStage(audio, () => {
+const spatial = createSpatial(audio);
+// The 3D sound arrives a little late, so the lights and game wait for it.
+const clock = {
+  get currentTime() { return Math.max(0, audio.currentTime - (audio.ended ? 0 : spatial.delay())); },
+  get paused() { return audio.paused; },
+  get ended() { return audio.ended; },
+  get seeking() { return audio.seeking; },
+};
+const stage = createStage(clock, () => {
   audio.currentTime = 0;
   return audio.play();
 });
@@ -85,3 +95,5 @@ $('analyze-demo').onclick = () => {
   load(demo.file, { fallback: demo.score });
   $('real').value = demo.score.bpm;
 };
+
+bindHead($('face'), spatial, stage.look, { sensor: false });

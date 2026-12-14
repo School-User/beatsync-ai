@@ -27,3 +27,13 @@ for (const level of ['easy', 'normal', 'hard']) {
   if (level === 'hard') assert(notes.length > 32);
   else assert.equal(notes.length, level === 'easy' ? 16 : 32);
 }
+
+for (const [deck, bpm] of [['A', 120], ['B', 128]]) {
+  const loop = demoTrack(deck);
+  const { ticks, duration } = loop.score;
+  assert.equal(loop.score.bpm, bpm);
+  assert.equal(duration, 32 * 60 / bpm);
+  assert.equal(ticks[0], 0);
+  assert.equal(ticks.at(-1) + 60 / bpm, duration);
+  assert.equal(loop.file.size, 44 + 24000 * duration * 2);
+}

@@ -65,3 +65,7 @@ canvas.complete { display: none; }
   .demo-picker { border-left: none; border-top: 1px solid #383545; padding: 12px 0 0; }
   .picker { padding: 10px; }
 }
+
+.face-tools { grid-column: 1 / -1; border-top: 1px solid #383545; padding-top: 12px; }
+.face-tools .row { margin: 8px 0 0; }
+.face-tools .note { margin: 8px 0 0; }

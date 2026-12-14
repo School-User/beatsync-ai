@@ -7,6 +7,7 @@ const $ = id => document.getElementById(id);
 export function createStage(clock, replay) {
   const cv = $('cv'), g = cv.getContext('2d');
   let A = null, game = null, mode = 'show', chart = makeChart;
+  let look = { right: 0, up: 0 };          // radians, from head tracking
 
   const pads = document.createElement('div');
   pads.className = 'lane-pads';
@@ -174,19 +175,21 @@ export function createStage(clock, replay) {
 
     if (mode === 'show') {
       const rings = 6;
+      const cx = W / 2 + Math.max(-1, Math.min(1, look.right)) * W * 0.4;
+      const cy = H / 2 - Math.max(-1, Math.min(1, look.up)) * H * 0.4;
       for (let k = 0; k < rings; k++) {
         const r = (k + 1) / rings * H * 0.45 * (0.6 + e * 0.5) + pulse * 30;
         g.strokeStyle = `hsl(${(hue + k * 25) % 360} 90% ${50 + pulse * 30}% / ${1 - k / rings})`;
         g.lineWidth = 4 + pulse * 10;
-        g.beginPath(); g.arc(W / 2, H / 2, r, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
       }
       g.fillStyle = `hsl(${hue} 100% ${60 + pulse * 30}%)`;
-      g.beginPath(); g.arc(W / 2, H / 2, 20 + pulse * 40 + e * 30, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(cx, cy, 20 + pulse * 40 + e * 30, 0, Math.PI * 2); g.fill();
     } else {
       if (playing()) game.update(t);
       game.draw(g, W, H, t);
     }
   }
   draw();
-  return { setTrack, resetGame };
+  return { setTrack, resetGame, look: direction => { look = direction; } };
 }
