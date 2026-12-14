@@ -29,8 +29,19 @@ Music or YouTube, and select **Load player**. Press play in the embedded YouTube
 
 - Tap **Tap beat** at least four times. More taps improve the tempo estimate. If you know
   the BPM, enter it and press **Set beat here** on a beat. Choose Light show or Rhythm game.
-- The manual chart follows a constant tempo. Adjust the offset if the notes arrive early or late.
-  Changing timing or seeking resets the score. Set a new tempo for each playlist item.
+- BeatSync automatically saves manual timing in this browser for each video. Replaying the song,
+  including in a playlist, restores its chart. **Forget chart** deletes that song’s saved timing.
+- Tap **Realign on beat** if the tempo is right but the notes are out of sync. If the music
+  changes speed, open **Tempo changes**, enter the new BPM and select **Add change here** on
+  the first beat of the new section. Tapping and **Set beat here** edit the current section.
+  Seeking or adjusting timing resets the game score.
+- Under **Timing and device delay**, adjust one song’s offset or calibrate all YouTube songs
+  for your speakers or headphones. **Start clicks** pauses the player. Tap along for 12 clicks,
+  then choose **Apply** to use the estimate. It reflects both output delay and how you tap.
+  Fine-tune by hand if needed, especially after changing audio devices.
+- **Copy chart link** includes the video ID, tempo changes, beat timing and song offset.
+  Device settings, files and mood results stay private. The recipient can preview a shared chart
+  before saving. A localhost link only works where the app is running at that same address.
 - For changing tempos, music-driven lanes and mood colors, expand **Use AI with a matching file**
   and choose your own copy of the same recording. BeatSync analyzes that file locally while the
   YouTube player provides playback. A video with a two-second intro needs a +2000 ms offset
@@ -67,7 +78,10 @@ Open [the browser self-test](http://localhost:8000/test.html) with the local ser
 It checks cancellation, DJ analysis, early beat delivery, tempo within 1 BPM and all five mood
 scores on the included 90 and 120 BPM tracks. Run `python3 test/make_clicks.py` to regenerate them.
 
-Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube link parsing and tap tempo.
+Open [the playlist test](http://localhost:8000/test/playlist.html) to test chart recall, stale
+player events, tempo changes and sharing with a simulated player and isolated storage.
+
+Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube link parsing and tap tempo, plus beat maps, calibration, storage and sharing.
 
 ## Files
 
@@ -76,6 +90,9 @@ Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube l
 - `stage.js` runs the shared light show and game
 - `youtube.html` and `youtube.js` connect the YouTube player to the stage
 - `youtube-beats.js` parses links and builds practice charts from user timing
+- `beat-map.js` calculates beat times across tempo changes
+- `charts.js` validates, saves and shares manual timing
+- `calibrate.js` estimates device delay from taps
 - `game.js`: rhythm game (chart builder + highway)
 - `dj.html`, `dj.js`: DJ mode
 - `beats.js`: shared beat math (phase, sync)

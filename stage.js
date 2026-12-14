@@ -86,7 +86,7 @@ export function createStage(clock) {
       g.fillStyle = `hsl(${hue} 100% ${60 + pulse * 30}%)`;
       g.beginPath(); g.arc(W / 2, H / 2, 20 + pulse * 40 + e * 30, 0, Math.PI * 2); g.fill();
     } else {
-      game.update(t);
+      if (!clock.paused || clock.ended) game.update(t);
       game.draw(g, W, H, t, clock.ended);
     }
   }

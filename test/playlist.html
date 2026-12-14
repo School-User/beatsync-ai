@@ -1,0 +1,107 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>BeatSync playlist tests</title>
+<pre id="out">Testing…</pre>
+<iframe width="960" height="800" title="Simulated YouTube player"></iframe>
+<script type="module">
+import { chartHash } from '../charts.js';
+const frame = document.querySelector('iframe');
+const out = document.getElementById('out');
+const a = 'aaaaaaaaaaa', b = 'bbbbbbbbbbb';
+const state = { PLAYING: 1, PAUSED: 2, CUED: 5, ENDED: 0 };
+const data = new Map();
+let player;
+const $ = id => frame.contentDocument.getElementById(id);
+const waitFrame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+function check(ok, message) { if (!ok) throw new Error(message); }
+class FakePlayer {
+  constructor(_, { events }) {
+    player = this;
+    this.events = events;
+    queueMicrotask(() => {
+      events.onReady({ target: this });
+      this.play(a);
+    });
+  }
+  play(id) {
+    this.id = id;
+    this.time = 0;
+    this.state = state.PLAYING;
+    this.events.onStateChange({ target: this, data: this.state });
+  }
+  getVideoUrl() { return 'https://www.youtube.com/watch?v=' + this.id; }
+  getDuration() { return 120; }
+  getPlaybackRate() { return 1; }
+  getCurrentTime() { return this.time; }
+  getPlayerState() { return this.state; }
+  pauseVideo() { this.state = state.PAUSED; this.events.onStateChange({target:this, data:this.state}); }
+  destroy() {}
+}
+async function open(hash = '') {
+  const loaded = new Promise(resolve => frame.onload = resolve);
+  // Use a fresh page for each test. Never write the viewer's charts.
+  frame.src = '../youtube.html?test=' + Math.random() + hash;
+  await loaded;
+  const win = frame.contentWindow;
+  Object.defineProperty(win, 'localStorage', { value: {
+    getItem: k => data.get(k) ?? null,
+    setItem: (k, v) => data.set(k, v),
+    removeItem: k => data.delete(k),
+  } });
+  win.YT = { Player: FakePlayer, PlayerState: state };
+  if (!hash) $('link').value = 'https://music.youtube.com/playlist?list=PLexample';
+  $('load').requestSubmit();
+  await waitFrame();
+}
+try {
+  await open();
+  $('tempo').value = 120;
+  $('manual').requestSubmit();
+  $('delay').value = 80;
+  $('delay').dispatchEvent(new Event('change'));
+  $('late').click();
+  player.time = 10.1;
+  $('newBpm').value = 90;
+  $('addSection').requestSubmit();
+  check($('tempo').value === '90', 'New section did not start');
+  player.time = 12.3;
+  $('align').click();
+  check($('tempo').value === '90' && $('delay').value === '80', 'Realign changed tempo or device delay');
+  player.time = 4;
+  await waitFrame();
+  check($('tempo').value === '120', 'Seek did not restore first tempo');
+  player.play(b);
+  await waitFrame();
+  check($('cv').hidden && $('delay').value === '80', 'Chart leaked into a different song');
+  $('tempo').value = 100;
+  $('manual').requestSubmit();
+  player.play(a);
+  await waitFrame();
+  check($('tempo').value === '120' && $('offset').value === '20', 'Chart was not restored on replay');
+  player.time = 20;
+  await waitFrame();
+  check($('tempo').value === '90', 'Lost tempo change');
+  const stale = player;
+  $('load').requestSubmit();
+  await waitFrame();
+  stale.play(b);
+  stale.events.onError({ data: 100 });
+  check(!$('cv').hidden && $('tempo').value === '120', 'An old player changed the active chart');
+  const hash = chartHash(a, {offset: 0, segments:[{start:0,anchor:0,bpm:150}]});
+  await open(hash);
+  check($('tempo').value === '150' && !$('save').hidden, 'Could not preview');
+  $('forget').click();
+  check($('tempo').value === '120', 'Preview overwrote a saved chart');
+  await open(hash);
+  $('save').click();
+  player.play(b);
+  await waitFrame();
+  check($('tempo').value === '100', 'Second chart was lost');
+  player.play(a);
+  await waitFrame();
+  check($('tempo').value === '150', 'Shared chart was not saved');
+  $('forget').click();
+  check($('cv').hidden, 'Forgotten chart is still active');
+  out.textContent = 'PASS · playlist recall, seek, realign, stale events, sharing and removal';
+} catch (err) { out.textContent = 'FAIL\n' + err.stack; }
+</script>

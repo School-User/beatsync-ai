@@ -42,14 +42,14 @@ export function beatGrid(bpm, anchor, duration) {
   return { bpm, ticks, duration };
 }
 
-export function gridChart({ ticks, bpm }, level) {
+export function gridChart({ ticks }, level) {
   const pattern = [0, 2, 4, 3, 1, 3, 2, 1];
   const notes = [];
   for (const [i, t] of ticks.entries()) {
     if (level === 'easy' && i % 2) continue;
     notes.push({ t, lane: pattern[notes.length % pattern.length] });
     if (level === 'hard' && i % 2 && i + 1 < ticks.length) {
-      notes.push({ t: t + 30 / bpm, lane: pattern[notes.length % pattern.length] });
+      notes.push({ t: (t + ticks[i + 1]) / 2, lane: pattern[notes.length % pattern.length] });
     }
   }
   return notes;

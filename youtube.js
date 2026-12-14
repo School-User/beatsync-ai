@@ -1,12 +1,28 @@
 import { createStage } from './stage.js';
 import { analyze } from './analyze.js';
-import { parseLink, tapTempo, beatGrid, gridChart } from './youtube-beats.js';
+import { parseLink, tapTempo, gridChart } from './youtube-beats.js';
+import { activeSegment, mapGrid, realign } from './beat-map.js';
+import { chartHash, readHash, loadChart, storeChart, loadDelay, storeDelay, validChart, MAX_SECTIONS } from './charts.js';
+import { bindCalibration } from './calibrate.js';
 
 const $ = id => document.getElementById(id);
 let player, api, session = 0, timer;
 let trackId, previousTime, previousFrame, taps = [], reference;
+let chart, preview, pending, currentSection, offset = 0, delay = loadDelay();
+$('delay').value = delay;
 const clock = { currentTime: 0, paused: true, ended: false };
 const stage = createStage(clock);
+
+// A shared link only prepares the form. Loading YouTube still takes a click,
+// and previewing a chart cannot overwrite a local chart.
+let shared = readHash(location.hash);
+if (location.hash.startsWith('#chart=')) {
+  $('shared').hidden = false;
+  if (shared) {
+    $('link').value = 'https://music.youtube.com/watch?v=' + shared.id;
+    $('shared').textContent = 'Shared chart · Load the player to preview it. Save it to keep it in this browser.';
+  } else $('shared').textContent = 'This chart link is invalid. You can still load a song below.';
+}
 
 function loadAPI() {
   if (window.YT?.Player) return Promise.resolve(window.YT);
@@ -34,15 +50,26 @@ function clearReference() {
   $('analysis').textContent = '';
 }
 
-function resetTrack() {
+function clearChart() {
   clearReference();
   stage.setTrack(null);
   taps = [];
   previousTime = undefined;
+  chart = pending = null;
+  preview = false;
+  currentSection = -1;
+  offset = 0;
   $('offset').value = 0;
+  $('newBpm').value = '';
+  $('saved').textContent = '';
+  $('chartActions').hidden = $('changes').hidden = $('copyLink').hidden = true;
   $('tempo').value = '';
   $('source').textContent = '';
   $('feedback').textContent = '';
+}
+function resetTrack() {
+  clearChart();
+  trackId = null;
   clock.currentTime = 0;
   clock.paused = true;
   clock.ended = false;
@@ -68,13 +95,23 @@ $('load').addEventListener('submit', async e => {
   clearTimeout(timer);
   player?.destroy();
   player = null;
-  trackId = null;
   resetTrack();
+  if (shared && shared.id !== link.videoId) dismissShare();
   $('tools').hidden = true;
   $('display').hidden = false;
   $('open').hidden = false;
   $('open').href = 'https://music.youtube.com/' + (link.list ? 'playlist?list=' + link.list : 'watch?v=' + link.videoId);
   $('message').textContent = 'Loading YouTube…';
+
+  function identify(target) {
+    const actual = parseLink(target.getVideoUrl() || '')?.videoId || link.videoId;
+    if (!actual || actual === trackId) return;
+    resetTrack();
+    trackId = actual;
+    preview = shared?.id === actual;
+    pending = preview ? shared.chart : loadChart(actual);
+    if (pending) $('saved').textContent = 'Press play to load the chart.';
+  }
   try {
     const YT = await loadAPI();
     if (session !== id) return;
@@ -87,19 +124,17 @@ $('load').addEventListener('submit', async e => {
       playerVars: { origin: location.origin, playsinline: 1,
         ...(link.list ? { listType: 'playlist', list: link.list } : {}) },
       events: {
-        onReady() {
+        onReady({ target }) {
           if (session !== id) return;
           clearTimeout(timer);
           $('message').textContent = '';
+          identify(target);
           $('tools').hidden = false;
         },
-        onStateChange({ data }) {
-          if (session !== id) return;
+        onStateChange({ target, data }) {
+          if (session !== id || data !== target.getPlayerState()) return;
+          if (data === YT.PlayerState.CUED || data === YT.PlayerState.PLAYING) identify(target);
           if (data === YT.PlayerState.PLAYING) {
-            const current = player.getVideoUrl();
-            const key = parseLink(current)?.videoId || player.getPlaylistIndex();
-            if (trackId != null && trackId !== key) resetTrack();
-            trackId = key;
             $('tools').hidden = false;
             $('message').textContent = '';
             if (document.hidden) player.pauseVideo();
@@ -133,7 +168,13 @@ function updateClock(now) {
   if ($('tools').hidden) return;
   const t = player.getCurrentTime();
   if (!Number.isFinite(t)) return;
-  clock.currentTime = t - Number($('offset').value) / 1000;
+  clock.currentTime = songTime();
+  if (pending && player.getDuration() > 0) {
+    const saved = pending;
+    pending = null;
+    applyChart(saved, false);
+  }
+  if (chart) highlightSection();
   const elapsed = (now - previousFrame) / 1000;
   if (previousTime != null && (t < previousTime - 0.2 ||
       t > previousTime + 0.5 + elapsed * player.getPlaybackRate())) {
@@ -145,25 +186,165 @@ function updateClock(now) {
 }
 requestAnimationFrame(updateClock);
 
-function setGrid(bpm, anchor) {
+function songTime() {
+  // A device delay is measured in wall time, even at a different playback rate.
+  return player.getCurrentTime() - (offset + delay * player.getPlaybackRate()) / 1000;
+}
+
+function dismissShare() {
+  shared = null;
+  preview = false;
+  $('shared').hidden = true;
+  if (location.hash.startsWith('#chart=')) history.replaceState(null, '', location.pathname + location.search);
+}
+
+function highlightSection() {
+  const index = activeSegment(chart.segments, clock.currentTime);
+  if (index === currentSection) return;
+  currentSection = index;
+  const { bpm } = chart.segments[index];
+  $('source').textContent = chart.segments.length === 1 ? `${bpm} BPM` :
+    `${bpm} BPM · section ${index + 1} of ${chart.segments.length}`;
+  if (document.activeElement !== $('tempo')) $('tempo').value = bpm;
+  for (const [i, li] of Array.from($('sections').children).entries()) {
+    if (i === index) li.setAttribute('aria-current', 'true');
+    else li.removeAttribute('aria-current');
+  }
+}
+
+function showSections() {
+  $('sections').replaceChildren();
+  chart.segments.forEach((segment, i) => {
+    const li = document.createElement('li');
+    const t = Math.max(0, segment.start + offset / 1000);
+    li.textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} · ${segment.bpm} BPM`;
+    if (i) {
+      const button = document.createElement('button');
+      button.textContent = 'Remove';
+      button.onclick = () => applyChart({ offset, segments: chart.segments.filter((_, n) => n !== i) });
+      li.append(button);
+    }
+    $('sections').append(li);
+  });
+  currentSection = -1;
+  highlightSection();
+}
+
+function saveChart() {
+  const saved = storeChart(trackId, chart);
+  if (saved && preview) dismissShare();
+  $('save').hidden = saved;
+  $('forget').textContent = preview ? 'Discard preview' : 'Forget chart';
+  $('saved').textContent = saved ? 'Saved in this browser' : 'Playing in this tab only. Could not save this chart.';
+}
+
+function applyChart(next, persist = true) {
   try {
-    const grid = beatGrid(bpm, anchor, player.getDuration());
+    if (!validChart(next)) throw new Error('Check the tempo, song offset and section times.');
+    const duration = player.getDuration();
+    if (!duration) throw new Error('Press play first so BeatSync can read the song length.');
+    const grid = mapGrid(next.segments, duration);
     clearReference();
-    $('offset').value = 0;
-    clock.currentTime = player.getCurrentTime();
+    pending = null;
+    chart = next;
+    offset = next.offset;
+    $('offset').value = offset;
+    clock.currentTime = songTime();
     stage.setTrack(grid, gridChart);
-    $('tempo').value = bpm;
-    $('source').textContent = `${bpm} BPM · manual`;
+    $('chartActions').hidden = $('changes').hidden = false;
+    $('copyLink').hidden = true;
     $('feedback').textContent = '';
+    showSections();
+    if (persist && !preview) saveChart();
+    else {
+      $('save').hidden = !preview;
+      $('forget').textContent = preview ? 'Discard preview' : 'Forget chart';
+      $('saved').textContent = preview ? 'Preview only. Save chart replaces any saved timing for this song.' : 'Restored from this browser';
+    }
   } catch (err) { $('feedback').textContent = err.message; }
 }
 
-$('tap').addEventListener('click', () => {
+function setGrid(bpm, anchor) {
+  const segments = chart ? chart.segments.slice() : [{ start: 0 }];
+  const i = chart ? activeSegment(segments, anchor) : 0;
+  segments[i] = { start: segments[i].start, bpm, anchor };
+  applyChart({ segments, offset });
+}
+
+// Measure at press, as in the game and calibration dialog. Waiting for the
+// release would bake the length of the button press into the saved beat.
+function onBeat(button, handler) {
+  let press;
+  button.addEventListener('pointerdown', e => {
+    if (e.button === 0) press = songTime();
+  });
+  button.addEventListener('pointercancel', () => { press = undefined; });
+  button.addEventListener('keydown', e => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    if (e.repeat) e.preventDefault();
+    else press = songTime();
+  });
+  button.addEventListener('click', () => {
+    handler(press ?? songTime());
+    press = undefined;
+  });
+}
+
+onBeat($('align'), time => {
+  taps = [];
+  applyChart({ segments: realign(chart.segments, time), offset });
+});
+$('addSection').onsubmit = event => {
+  event.preventDefault();
+  taps = [];
+  const start = songTime();
+  const segments = chart.segments.slice();
+  if (segments.length >= MAX_SECTIONS) {
+    $('feedback').textContent = `You can add up to ${MAX_SECTIONS} sections.`;
+    return;
+  }
+  if (start <= 0 || start >= player.getDuration() || segments.some(s => Math.abs(s.start - start) < 0.1)) {
+    $('feedback').textContent = 'Choose a new point in the song, or use Set beat here to edit this section.';
+    return;
+  }
+  segments.push({ start, bpm: $('newBpm').valueAsNumber, anchor: start });
+  applyChart({ segments: segments.sort((a, b) => a.start - b.start), offset });
+};
+$('save').onclick = saveChart;
+$('forget').onclick = () => {
+  if (!preview && !storeChart(trackId, null)) {
+    $('feedback').textContent = 'Browser storage unavailable. Cannot remove saved charts.';
+    return;
+  }
+  const previous = preview && loadChart(trackId);
+  dismissShare();
+  clearChart();
+  if (previous) applyChart(previous, false);
+};
+$('share').onclick = async () => {
+  if (!trackId) {
+    $('feedback').textContent = 'Play the video to identify the current song before sharing.';
+    return;
+  }
+  const link = location.origin + location.pathname + chartHash(trackId, chart);
+  const original = chart;
+  try {
+    await navigator.clipboard.writeText(link);
+    if (original === chart) $('feedback').textContent = 'Chart link copied.';
+  } catch {
+    if (original !== chart) return;
+    $('copyLink').hidden = false;
+    $('copyLink').value = link;
+    $('copyLink').select();
+    $('feedback').textContent = 'Copy the selected link to share this chart.';
+  }
+};
+
+onBeat($('tap'), t => {
   if (clock.paused) {
     $('feedback').textContent = 'Press play in YouTube before tapping.';
     return;
   }
-  const t = player.getCurrentTime();
   const gap = t - taps.at(-1);
   if (gap > 2.1 || gap < 0) taps = [];
   else if (gap < 0.16) return;
@@ -176,16 +357,40 @@ $('tap').addEventListener('click', () => {
 $('manual').addEventListener('submit', e => {
   e.preventDefault();
   taps = [];
-  setGrid($('tempo').valueAsNumber, player.getCurrentTime());
+  setGrid($('tempo').valueAsNumber, songTime());
 });
 function adjust(change) {
-  $('offset').value = Number($('offset').value) + change;
-  clock.currentTime = player.getCurrentTime() - Number($('offset').value) / 1000;
-  stage.resetGame();
+  const next = Math.round(Number($('offset').value) + change);
+  taps = [];
+  if (Math.abs(next) > 600000) {
+    $('offset').value = offset;
+    $('feedback').textContent = 'Use a song offset within 10 minutes.';
+    return;
+  }
+  if (chart) applyChart({ ...chart, offset: next });
+  else {
+    offset = next;
+    $('offset').value = offset;
+    clock.currentTime = songTime();
+    stage.resetGame();
+  }
 }
 $('early').onclick = () => adjust(-20);
 $('late').onclick = () => adjust(20);
 $('offset').onchange = () => adjust(0);
+
+function setDelay(value) {
+  taps = [];
+  delay = Math.min(500, Math.max(-500, Math.round(value)));
+  $('delay').value = delay;
+  $('feedback').textContent = storeDelay(delay) ? 'Device delay saved.' : 'Device delay applies in this tab only.';
+  if (player && !$('tools').hidden) {
+    clock.currentTime = songTime();
+    stage.resetGame();
+  }
+}
+$('delay').onchange = () => setDelay(Number($('delay').value));
+bindCalibration($('calibrate'), setDelay, () => player.pauseVideo());
 
 $('reference').addEventListener('change', async e => {
   const file = e.target.files[0];
@@ -204,6 +409,9 @@ $('reference').addEventListener('change', async e => {
     const result = await analyze(buffer, status, {
       signal,
       onBeats(beats) {
+        chart = pending = null;
+        $('chartActions').hidden = $('changes').hidden = $('copyLink').hidden = true;
+        $('saved').textContent = 'Playing a local chart. Saved timing is unchanged.';
         track = beats;
         stage.setTrack(track);
         $('tempo').value = track.bpm.toFixed(1);
