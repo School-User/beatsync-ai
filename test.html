@@ -1,26 +1,51 @@
 <!DOCTYPE html>
 <!-- Self-check: open via a local server; writes PASS/FAIL into #out. Plays no sound. -->
 <meta charset="utf-8"><title>BeatSync self-test</title>
-<pre id="out">running</pre>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+<pre id="out">Running...</pre>
 <script type="module">
 import { analyze } from './analyze.js';
 const out = document.getElementById('out');
+function check(condition, message) {
+  if (!condition) throw new Error(message);
+}
 try {
-  await tf.setBackend('cpu');
   const lines = [];
-  let ok = true;
   for (const bpm of [90, 120]) {
     const bytes = await (await fetch(`test/click${bpm}.wav`)).arrayBuffer();
-    // 48 kHz context on purpose: analyze() must resample to 44.1 kHz itself.
+    // 48 kHz on purpose, so analyze() must resample to 44.1 kHz itself.
     const buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes);
-    const r = await analyze(buf);
-    const bpmOk = Math.abs(r.bpm - bpm) <= 1;
-    const moodOk = Object.values(r.moods).every(v => v >= 0 && v <= 1);
-    const ticksOk = r.ticks.length > 30;
-    ok &&= bpmOk && moodOk && ticksOk;
-    lines.push(`${bpm}: got ${r.bpm.toFixed(2)} bpm, ${r.ticks.length} ticks, moods ${JSON.stringify(Object.fromEntries(Object.entries(r.moods).map(([k, v]) => [k, +v.toFixed(3)])))} ${bpmOk && moodOk && ticksOk ? 'ok' : 'BAD'}`);
+    const progress = status => (out.textContent = [...lines, `${bpm} BPM: ${status}`].join('\n'));
+    if (bpm === 90) {
+      const controller = new AbortController();
+      try {
+        await analyze(buf, progress, {
+          signal: controller.signal,
+          onBeats: () => controller.abort(),
+        });
+        throw new Error('Cancellation ignored');
+      } catch (err) {
+        if (err.name !== 'AbortError') throw err;
+      }
+      const deck = await analyze(buf, progress, { mood: false });
+      check(!deck.moods && Math.abs(deck.bpm - bpm) <= 1, 'DJ analysis failed');
+      lines.push('Cancellation and DJ mode OK');
+    }
+    let early;
+    const result = await analyze(buf, progress, {
+      onBeats(beats) {
+        check(!beats.moods && beats.ticks.length > 30, 'Expected playable beats before mood results');
+        check(beats.energy.length > 0 && beats.energy.length === beats.bright.length, 'Missing chart data');
+        early = beats;
+      },
+    });
+    check(early && early.ticks === result.ticks, 'Beat data changed during mood analysis');
+    check(Math.abs(result.bpm - bpm) <= 1, `Expected ${bpm} BPM, got ${result.bpm}`);
+    for (const label of ['happy', 'sad', 'relaxed', 'aggressive', 'danceable']) {
+      const score = result.moods[label];
+      check(Number.isFinite(score) && score >= 0 && score <= 1, `Invalid score for ${label}`);
+    }
+    lines.push(`${bpm}: got ${result.bpm.toFixed(2)} BPM, ${result.ticks.length} ticks, five mood scores OK`);
   }
-  out.textContent = (ok ? 'PASS\n' : 'FAIL\n') + lines.join('\n');
+  out.textContent = 'PASS\n' + lines.join('\n');
 } catch (e) { out.textContent = 'FAIL\n' + (e.stack || e); }
 </script>

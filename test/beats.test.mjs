@@ -13,6 +13,10 @@ near(syncRate(126, 1, 63), 1);                    // B read at half tempo -> fol
 near(syncRate(87.8, 1, 175), 87.8 * 2 / 175);     // B read at double tempo
 assert.equal(syncRate(128, 1, 100), null);        // 28% apart: out of +-16% range
 near(syncRate(120, 1.05, 126), 1);                // A already sped up
+for (const invalid of [0, -1, NaN, Infinity]) {
+  assert.equal(syncRate(invalid, 1, 120), null);
+  assert.equal(syncRate(120, 1, invalid), null);
+}
 
 const A = grid(0, 0.5, 40), B = grid(0.1, 0.5, 40);   // B's beats are 0.1 s later
 const tA = 5.0, tB = 5.0;

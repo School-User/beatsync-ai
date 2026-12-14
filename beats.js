@@ -21,6 +21,7 @@ export function beatPhase(ticks, t) {
 // double tempo, so fold the ratio by x2 / x0.5 toward 1. Returns null if it can't fit the slider.
 export function syncRate(bpmA, rateA, bpmB, range = 0.16) {
   let r = bpmA * rateA / bpmB;
+  if (!Number.isFinite(r) || r <= 0) return null;
   while (r > Math.SQRT2) r /= 2;
   while (r < Math.SQRT1_2) r *= 2;
   return Math.abs(r - 1) <= range + 1e-9 ? r : null;

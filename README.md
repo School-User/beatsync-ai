@@ -12,6 +12,14 @@ Intro to AI final project. Pick a song and the page:
 crossfader, scrolling waveforms with the AI's beat markers, and SYNC, which matches deck tempos
 (handling half/double-tempo readings) and lines up the beats once.
 
+**Start playing when the tempo appears.** Beat tracking runs in a Web Worker. The five mood
+models run next, so the light show and game can start while the colors are still being calculated.
+Use **Cancel** to stop loading, or **Skip mood analysis** to keep playing with the default color.
+If a mood model fails to load, the beat markers, game and playback still work.
+
+Each DJ deck analyzes its own song independently and skips the mood models. Selecting another
+file on either page stops the previous analysis for that player.
+
 Everything runs in the browser, so it works on GitHub Pages. Songs never leave your computer.
 
 ## Run locally
@@ -20,7 +28,8 @@ Everything runs in the browser, so it works on GitHub Pages. Songs never leave y
 python3 -m http.server 8000   # then open http://localhost:8000
 ```
 
-(Opening `index.html` as a file won't work: ES modules and the models need http.)
+Use a browser that supports module workers. Serve the files over HTTP so the browser can load
+the worker and models. The libraries load from jsDelivr, which requires an internet connection.
 
 ## How the game makes its notes
 
@@ -30,9 +39,11 @@ like kicks and bass go left, brighter ones like hi-hats and vocals go right.
 
 ## Self-test
 
-`python3 test/make_clicks.py` makes 90 and 120 BPM kick-drum tracks. Serve the folder and open
-`/test.html`: it prints `PASS` when both BPMs come back within 1 BPM and all mood scores are 0-1.
-`node test/chart.test.mjs` checks the note charts and scoring; `node test/beats.test.mjs` checks SYNC math.
+Open [the browser self-test](http://localhost:8000/test.html) with the local server running.
+It checks cancellation, DJ analysis, early beat delivery, tempo within 1 BPM and all five mood
+scores on the included 90 and 120 BPM tracks. Run `python3 test/make_clicks.py` to regenerate them.
+
+Run `node --test test/*.test.mjs` to check note charts, scoring and SYNC math.
 
 ## Files
 
@@ -42,7 +53,9 @@ like kicks and bass go left, brighter ones like hi-hats and vocals go right.
 - `dj.html`, `dj.js`: DJ mode
 - `beats.js`: shared beat math (phase, sync)
 - `style.css`: shared styles
-- `analyze.js`: audio analysis (beat tracking + mood models)
+- `track.js` loads files and manages cancellation for each player
+- `analyze.js` resamples audio and manages the worker
+- `analysis-worker.js` computes beats, loudness, brightness and mood
 - `models/`: MusiCNN (MSD) classifiers in TensorFlow.js format
 
 ## Credits and licenses
@@ -55,4 +68,3 @@ like kicks and bass go left, brighter ones like hi-hats and vocals go right.
 
 - Microphone input (live beat tracking is a different problem).
 - DJ SYNC aligns once; tracks drift slowly (use the nudge buttons).
-- Analysis runs on the main thread; the page pauses while it works (about 15 s beat + a few seconds per mood model on a normal laptop, longer without a GPU).

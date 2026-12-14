@@ -1,4 +1,4 @@
-import { analyze } from './analyze.js';
+import { bindTrack } from './track.js';
 import { lastTick } from './beats.js';
 import { Game, makeChart, KEYS, KEY_LABELS } from './game.js';
 
@@ -8,32 +8,36 @@ let A = null;          // analysis result
 let mode = 'show';
 let game = null;
 
-$('file').addEventListener('change', async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  A = null;
-  $('results').style.display = 'none';
-  try {
-    const buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await f.arrayBuffer());
-    A = await analyze(buf, s => ($('status').textContent = s));
-  } catch (err) {
-    $('status').textContent = `Could not analyze that file: ${err.message || err}`;
-    return;
-  }
-  audio.src = URL.createObjectURL(f);
-  showResults();
-  resetGame();
-  for (const id of ['modes', 'cv', 'audio']) $(id).hidden = false;
+const player = ['modes', 'cv', 'audio'].map($);
+bindTrack($('file'), audio, {
+  status: message => ($('status').textContent = message),
+  cancel: $('cancel'),
+  reset() {
+    A = game = null;
+    $('results').style.display = 'none';
+    $('real').value = '';
+    for (const el of player) el.hidden = true;
+  },
+  ready(beats) {
+    A = beats;
+    $('results').style.display = 'grid';
+    $('bpm').textContent = A.bpm.toFixed(1);
+    $('conf').textContent = A.confidence.toFixed(2);
+    $('moods').textContent = 'You can start playing while the models run.';
+    updateError();
+    resetGame();
+    for (const el of player) el.hidden = false;
+  },
+  moods(scores) {
+    A.moods = scores;
+    if (!scores) {
+      $('moods').textContent = 'Using the default light color.';
+      return;
+    }
+    $('moods').innerHTML = Object.entries(scores).map(([k, v]) =>
+      `<div class="bar"><span>${k}</span><div><i style="width:${v * 100}%"></i></div><span>${Math.round(v * 100)}%</span></div>`).join('');
+  },
 });
-
-function showResults() {
-  $('results').style.display = 'grid';
-  $('bpm').textContent = A.bpm.toFixed(1);
-  $('conf').textContent = A.confidence.toFixed(2);
-  $('moods').innerHTML = Object.entries(A.moods).map(([k, v]) =>
-    `<div class="bar"><span>${k}</span><div><i style="width:${v * 100}%"></i></div><span>${Math.round(v * 100)}%</span></div>`).join('');
-  updateError();
-}
 
 // BPM accuracy test: compare with the song's real BPM.
 function updateError() {
@@ -72,6 +76,7 @@ function resetGame() {
 // ---- helpers ----
 const lastTickBefore = t => lastTick(A.ticks, t);
 function moodHue() {                    // average the mood colors on the color wheel
+  if (!A.moods) return 300;
   const hues = { happy: 50, sad: 220, relaxed: 140, aggressive: 0, danceable: 300 };
   let x = 0, y = 0;
   for (const [k, h] of Object.entries(hues)) {

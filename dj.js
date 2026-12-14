@@ -1,5 +1,5 @@
 // Two-deck DJ controller. Each deck: <audio> -> EQ (low/mid/high) -> volume -> crossfader -> speakers.
-import { analyze } from './analyze.js';
+import { bindTrack } from './track.js';
 import { lastTick, beatPhase, syncRate, phaseShift } from './beats.js';
 
 const RANGE = 0.16;                  // tempo slider +-16%
@@ -44,28 +44,26 @@ function makeDeck(name) {
   ctx.createMediaElementSource(el).connect(eq.low).connect(eq.mid).connect(eq.high).connect(vol).connect(xf).connect(ctx.destination);
 
   const q = s => root.querySelector(s);
-  const d = { name, root, el, xf, A: null, url: null, status: s => (q('.dstatus').textContent = s) };
+  const d = { name, root, el, xf, A: null, status: s => (q('.dstatus').textContent = s) };
   const buttons = root.querySelectorAll('button');
 
-  q('input[type=file]').addEventListener('change', async e => {
-    const f = e.target.files[0];
-    if (!f) return;
-    el.pause();
-    buttons.forEach(b => (b.disabled = true));
-    try {
-      const buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await f.arrayBuffer());
-      d.A = await analyze(buf, d.status, { mood: false });
-    } catch (err) {
+  bindTrack(q('input[type=file]'), el, {
+    status: d.status,
+    reset() {
       d.A = null;
-      return d.status(`Could not load that file: ${err.message || err}`);
-    }
-    if (d.url) URL.revokeObjectURL(d.url);
-    el.src = d.url = URL.createObjectURL(f);
-    el.currentTime = d.A.ticks[0] || 0;
-    buttons.forEach(b => (b.disabled = false));
-    q('.orig').textContent = `(song: ${d.A.bpm.toFixed(1)})`;
-    d.status('');
-    showRate();
+      buttons.forEach(b => (b.disabled = true));
+      q('.orig').textContent = '';
+      q('.bpm').textContent = '-';
+      q('.beat').style.background = '#333';
+      setRate(1);
+    },
+    ready(beats) {
+      d.A = beats;
+      el.currentTime = beats.ticks[0] || 0;
+      buttons.forEach(b => (b.disabled = false));
+      q('.orig').textContent = `(song: ${beats.bpm.toFixed(1)})`;
+      showRate();
+    },
   });
 
   function setRate(r) {
