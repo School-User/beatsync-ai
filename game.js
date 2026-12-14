@@ -2,8 +2,9 @@
 export const LANES = 5;
 export const KEYS = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG'];
 export const KEY_LABELS = ['A', 'S', 'D', 'F', 'G'];
-const COLORS = [190, 320, 95, 40, 265];   // hues: cyan, magenta, lime, amber, violet
+export const COLORS = [190, 320, 95, 40, 265];   // hues: cyan, magenta, lime, amber, violet
 const PERFECT = 0.045, GOOD = 0.1;         // hit windows in seconds, either side
+const EPS = 1e-8;                         // keep exact hit boundaries inclusive
 const LOOKAHEAD = 1.6;                     // seconds of notes visible on the highway
 
 const avg = (arr, rate, t, len) => {
@@ -38,6 +39,7 @@ export function makeChart({ ticks, energy, bright, energyRate }, level = 'normal
 export class Game {
   constructor(notes) {
     this.notes = notes.map(n => ({ ...n, done: null }));   // done: 'perfect' | 'good' | 'miss'
+    this.finished = false; this.skipped = 0;
     this.score = 0; this.combo = 0; this.maxCombo = 0;
     this.counts = { perfect: 0, good: 0, miss: 0 };
     this.pressed = new Array(LANES).fill(-9);
@@ -46,7 +48,10 @@ export class Game {
   }
   // Start mid-song (after a seek): earlier notes are skipped, not counted as misses.
   skipTo(t) {
-    while (this.next < this.notes.length && this.notes[this.next].t < t + 0.05) this.notes[this.next++].done = 'skip';
+    while (this.next < this.notes.length && this.notes[this.next].t < t + 0.05) {
+      this.notes[this.next++].done = 'skip';
+      this.skipped++;
+    }
   }
   get mult() { return Math.min(4, 1 + Math.floor(this.combo / 10)); }
 
@@ -55,25 +60,48 @@ export class Game {
     if (kind === 'miss') this.combo = 0;
     else { this.combo++; this.score += (kind === 'perfect' ? 100 : 50) * this.mult; }
     this.maxCombo = Math.max(this.maxCombo, this.combo);
-    this.flash = { text: kind.toUpperCase(), t, lane: note.lane };
+    const text = kind === 'good' ? (t < note.t ? 'EARLY' : 'LATE') : kind.toUpperCase();
+    this.flash = { text, t, lane: note.lane };
   }
 
   press(lane, t) {
+    if (this.finished) return;
+    // A press can land between animation frames. Apply older misses first.
+    this.update(t);
     this.pressed[lane] = t;
     let best = null;
-    for (let i = this.next; i < this.notes.length && this.notes[i].t < t + GOOD; i++) {
+    for (let i = this.next; i < this.notes.length && this.notes[i].t <= t + GOOD + EPS; i++) {
       const n = this.notes[i];
-      if (!n.done && n.lane === lane && Math.abs(n.t - t) <= GOOD && (!best || Math.abs(n.t - t) < Math.abs(best.t - t))) best = n;
+      if (!n.done && n.lane === lane && Math.abs(n.t - t) <= GOOD + EPS && (!best || Math.abs(n.t - t) < Math.abs(best.t - t))) best = n;
     }
-    if (best) this.judge(best, Math.abs(best.t - t) <= PERFECT ? 'perfect' : 'good', t);
+    if (best) this.judge(best, Math.abs(best.t - t) <= PERFECT + EPS ? 'perfect' : 'good', t);
     else { this.combo = 0; this.flash = { text: 'OOPS', t, lane }; }  // pressed with no note there
   }
 
   update(t) {
-    while (this.next < this.notes.length && this.notes[this.next].t < t - GOOD) {
+    if (this.finished) return;
+    while (this.next < this.notes.length && this.notes[this.next].t < t - GOOD - EPS) {
       const n = this.notes[this.next++];
       if (!n.done) this.judge(n, 'miss', t);
     }
+  }
+
+  // Playback can stop before the last note's grace period expires. Finalize
+  // it once, excluding any reference-file notes beyond the playable video.
+  finish(t) {
+    if (this.finished) return;
+    this.finished = true;
+    while (this.next < this.notes.length) {
+      const note = this.notes[this.next++];
+      if (note.done) continue;
+      if (note.t <= t + EPS) this.judge(note, 'miss', t);
+      else { note.done = 'skip'; this.skipped++; }
+    }
+  }
+
+  get grade() {
+    const a = this.accuracy;
+    return a >= 0.95 ? 'S' : a >= 0.85 ? 'A' : a >= 0.7 ? 'B' : a >= 0.5 ? 'C' : 'D';
   }
 
   get accuracy() {
@@ -84,8 +112,10 @@ export class Game {
   // Lane under a click/tap at canvas x (only near the hit line matters).
   laneAt(x, W) { const g = geom(W, 0); return Math.max(0, Math.min(LANES - 1, Math.floor((x - (W / 2 - g.bot / 2)) / (g.bot / LANES)))); }
 
-  draw(g, W, H, t, ended) {
+  draw(g, W, H, t) {
     const G = geom(W, H);
+    // The canvas is scaled down on small screens. Keep labels readable.
+    const scale = Math.max(1, Math.min(2, 700 / g.canvas.clientWidth));
     // highway
     const grad = g.createLinearGradient(0, G.top, 0, G.hit);
     grad.addColorStop(0, '#0000'); grad.addColorStop(1, '#ffffff14');
@@ -109,16 +139,19 @@ export class Game {
       g.strokeStyle = `hsl(${COLORS[k]} 90% ${55 + lit * 30}%)`;
       g.fillStyle = `hsl(${COLORS[k]} 90% 50% / ${0.15 + lit * 0.6})`;
       g.beginPath(); g.ellipse(x, y, r, r * 0.45, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.fillStyle = '#fffa'; g.font = 'bold 16px system-ui'; g.textAlign = 'center';
-      g.fillText(KEY_LABELS[k], x, y + r * 0.45 + 22);
+      g.fillStyle = '#fffa'; g.font = `bold ${16 * scale}px system-ui`; g.textAlign = 'center';
+      g.fillText(KEY_LABELS[k], x, y + r * 0.45 + 18 * scale);
     }
     // notes, far ones first
     const vis = [];
     for (let i = this.next; i < this.notes.length && this.notes[i].t - t < LOOKAHEAD; i++) if (!this.notes[i].done) vis.push(this.notes[i]);
-    for (let i = Math.max(0, this.next - 8); i < this.next; i++) if (this.notes[i].done === 'miss') vis.push(this.notes[i]);
+    for (let i = Math.max(0, this.next - 8); i < this.next; i++) {
+      const n = this.notes[i];
+      if (n.done === 'miss' && t - n.t < 0.23) vis.push(n);
+    }
     vis.sort((a, b) => b.t - a.t);
     for (const n of vis) {
-      const z = Math.max(-0.08, (n.t - t) / LOOKAHEAD);
+      const z = Math.max(-0.14, (n.t - t) / LOOKAHEAD);
       const [x, y] = G.at((n.lane + 0.5) / LANES, z), s = G.scale(z), r = G.bot / LANES * 0.32 * s;
       const miss = n.done === 'miss';
       g.fillStyle = miss ? '#555' : `hsl(${COLORS[n.lane]} 95% 58%)`;
@@ -127,33 +160,19 @@ export class Game {
       g.beginPath(); g.ellipse(x, y, r, r * 0.45, 0, 0, Math.PI * 2); g.fill(); g.stroke();
     }
     // HUD
-    g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = 'bold 22px system-ui';
-    g.fillText(`${this.score.toLocaleString()}`, 16, 34);
-    g.font = '16px system-ui';
-    g.fillText(`Combo ${this.combo}`, 16, 58);
+    g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = `bold ${22 * scale}px system-ui`;
+    g.fillText(`${this.score.toLocaleString()}`, 16, 30 * scale);
+    g.font = `${16 * scale}px system-ui`;
+    g.fillText(`Combo ${this.combo}`, 16, 52 * scale);
     g.fillStyle = ['#fff', '#7ef', '#7f9', '#fd5'][this.mult - 1];
-    g.font = 'bold 28px system-ui'; g.textAlign = 'right';
-    g.fillText(`x${this.mult}`, W - 16, 38);
+    g.font = `bold ${28 * scale}px system-ui`; g.textAlign = 'right';
+    g.fillText(`x${this.mult}`, W - 16, 34 * scale);
     if (this.flash && t - this.flash.t < 0.35) {
       const [x, y] = G.at((this.flash.lane + 0.5) / LANES, 0.18);
-      g.textAlign = 'center'; g.font = 'bold 22px system-ui';
-      g.fillStyle = { PERFECT: '#7f9', GOOD: '#7ef', MISS: '#f66', OOPS: '#f96' }[this.flash.text];
+      g.textAlign = 'center'; g.font = `bold ${22 * scale}px system-ui`;
+      g.fillStyle = { PERFECT: '#7f9', EARLY: '#7ef', LATE: '#7ef', MISS: '#f66', OOPS: '#f96' }[this.flash.text];
       g.fillText(this.flash.text, x, y);
     }
-    if (ended) this.drawResults(g, W, H);
-  }
-
-  drawResults(g, W, H) {
-    const acc = this.accuracy;
-    const grade = acc >= 0.95 ? 'S' : acc >= 0.85 ? 'A' : acc >= 0.7 ? 'B' : acc >= 0.5 ? 'C' : 'D';
-    g.fillStyle = '#000c'; g.fillRect(0, 0, W, H);
-    g.textAlign = 'center'; g.fillStyle = '#fff';
-    g.font = 'bold 80px system-ui'; g.fillText(grade, W / 2, H / 2 - 50);
-    g.font = '22px system-ui';
-    g.fillText(`Score ${this.score.toLocaleString()}   Accuracy ${(acc * 100).toFixed(1)}%   Best combo ${this.maxCombo}`, W / 2, H / 2 + 5);
-    g.fillText(`Perfect ${this.counts.perfect}   Good ${this.counts.good}   Miss ${this.counts.miss}`, W / 2, H / 2 + 40);
-    g.font = '16px system-ui'; g.fillStyle = '#aaa';
-    g.fillText('Press play to go again', W / 2, H / 2 + 80);
   }
 }
 

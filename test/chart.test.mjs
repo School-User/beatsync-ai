@@ -34,4 +34,29 @@ const nx = gm.notes.find(x => !x.done);
 gm.press(nx.lane, nx.t + 0.01); assert.equal(gm.counts.perfect, 1);
 gm.press((nx.lane + 1) % LANES, nx.t + 0.01); assert.equal(gm.combo, 0, 'wrong lane breaks combo');
 gm.update(nx.t + 5); assert.ok(gm.counts.miss > 0, 'unplayed notes become misses');
+
+// Exact edges, including fractional timestamps affected by floating point.
+for (const [dt, expected] of [[-0.1, 'good'], [-0.045, 'perfect'], [0.045, 'perfect'], [0.1, 'good']]) {
+  const game = new Game([{ t: 3.7, lane: 1 }]);
+  game.press(1, 3.7 + dt);
+  assert.equal(game.notes[0].done, expected);
+  if (expected === 'good') assert.equal(game.flash.text, dt < 0 ? 'EARLY' : 'LATE');
+}
+const run = new Game([0.5, 1, 2, 2.95, 4].map(t => ({ t, lane: 0 })));
+run.press(0, 0.5);
+run.press(0, 2);
+assert.equal(run.combo, 1, 'a missed note between key presses ends the combo even without a draw');
+run.finish(3);
+assert.deepEqual(run.counts, { perfect: 2, good: 0, miss: 2 });
+assert.equal(run.skipped, 1);
+assert.equal(run.grade, 'C');
+run.press(0, 4);
+run.finish(4);
+assert.equal(run.score, 200, 'results freeze when the track ends');
+const perfect = new Game(normal);
+for (const n of normal) perfect.press(n.lane, n.t);
+perfect.finish(60);
+assert.equal(perfect.grade, 'S');
+assert.equal(perfect.maxCombo, normal.length);
+assert.equal(perfect.mult, 4);
 console.log('chart tests PASS', { easy: easy.length, normal: normal.length, hard: hard.length });

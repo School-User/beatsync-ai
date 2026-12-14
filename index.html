@@ -13,9 +13,20 @@
   <p class="sub">Pick a song. AI finds the beat and the mood, then runs a light show or a rhythm game to match.</p>
 </header>
 <main>
-  <div class="row">
-    <label>Song file: <input type="file" id="file" accept="audio/*"></label>
-  </div>
+  <section id="choose" class="card">
+    <div class="song-picker">
+      <label for="file" class="picker">Choose a song</label>
+      <input type="file" id="file" accept="audio/*">
+      <span id="filename">Audio files stay on your device.</span>
+    </div>
+    <div class="demo-picker">
+      <div>
+        <strong>Neon Loop</strong>
+        <span class="note">18 seconds · 120 BPM · works offline once loaded</span>
+      </div>
+      <button id="demo" disabled>Preparing…</button>
+    </div>
+  </section>
   <div class="row progress">
     <span id="status" role="status"></span>
     <button id="cancel" hidden>Cancel</button>
@@ -25,14 +36,18 @@
     <div class="card">
       <div>Tempo</div>
       <div class="big"><span id="bpm">-</span> BPM</div>
-      <div class="note">Beat tracker confidence: <span id="conf">-</span> (0-5+). Found with Essentia's beat tracker (signal processing, not a neural net).</div>
-      <div class="row">
+      <div id="tracker" class="note">Beat tracker confidence: <span id="conf">-</span> (0-5+). Found with Essentia's beat tracker (signal processing, not a neural net).</div>
+      <div id="demo-info" hidden>
+        <p class="note">Original synth exercise with a built-in beat chart. Compare its tempo with the beat tracker.</p>
+        <button id="analyze-demo">Analyze demo with AI</button>
+      </div>
+      <div class="row" id="compare">
         <label>Real BPM: <input type="number" id="real" min="20" max="300" step="0.1" style="width:6em"></label>
         <span id="err"></span>
       </div>
     </div>
     <div class="card">
-      <div>Mood <span class="note">(MusiCNN neural networks, 0-100%)</span></div>
+      <div id="mood-title">Mood <span class="note">(MusiCNN neural networks, 0-100%)</span></div>
       <div id="moods"></div>
     </div>
   </section>
@@ -43,8 +58,8 @@
     <select id="level" hidden aria-label="Difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select>
     <span class="note" id="hint"></span>
   </div>
-  <canvas id="cv" width="900" height="420" hidden></canvas>
   <audio id="audio" controls hidden></audio>
+  <canvas id="cv" width="900" height="420" hidden></canvas>
 </main>
 <footer>
   Beat tracking: <a href="https://mtg.github.io/essentia.js/">Essentia.js</a> (AGPL-3.0).
