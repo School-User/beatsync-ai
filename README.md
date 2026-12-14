@@ -54,10 +54,14 @@ This mode uses the [YouTube IFrame Player API](https://developers.google.com/you
 for playback and timing. It connects to YouTube only after you select **Load player**.
 It does not sign in to your library, extract stream audio, analyze the stream, or route it
 through the DJ decks. See [YouTube’s developer policies](https://developers.google.com/youtube/terms/developer-policies).
-Spotify playback is excluded because its [developer policy](https://developer.spotify.com/policy)
-restricts games, visual synchronization, audio analysis and mixing.
+The [Spotify developer policy](https://developer.spotify.com/policy) restricts games, visual
+synchronization, analysis and mixing. The local remote keeps Spotify playback separate.
 
 ## Run locally
+
+For the **private Spotify remote**, run `python3 demo.py` and open [the local demo](http://127.0.0.1:18763/).
+See [setup and disconnect instructions](_local/README.md). The remote uses Spotifast’s existing client ID
+and Spotify Connect. For the static app alone, use the server below.
 
 ```sh
 python3 -m http.server 8000   # then open http://localhost:8000
