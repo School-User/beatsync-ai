@@ -33,3 +33,37 @@ button:disabled { opacity: .65; cursor: wait; }
   button { font-size: .92em; }
 }
 summary { cursor: pointer; color: #f9c; }
+#set { margin-top: 16px; padding-block: 8px 16px; border-bottom: 1px solid #383545; }
+#set h2, #set p { margin: 0; }
+#count { font-size: .8rem; font-weight: 500; }
+#picks { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 12px; }
+.pick { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.pick button:first-child { grid-column: 1/-1; display: grid; gap: 6px; text-align: left; padding: 14px; border-radius: 14px; background: #19192a; color: #fff; border: 1px solid #42405d; }
+.pick button:first-child:hover { border-color: #f9c; }
+.pick button[aria-pressed=true] { background: #142e25; border-color: #55d498; }
+.pick button[aria-pressed=true] kbd { background: #66efac; }
+.pick a, .pick .setup { font-size: .8rem; }
+.pick a { color: #c4bbdc; }
+.pick strong, .pick small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick kbd { background: #f79bdd; color: #160f20; font: 800 1.15rem system-ui; border-radius: 8px; padding: 3px 10px; width: fit-content; }
+.presenting .setup, .presenting footer, .presenting #logout, .presenting #home { display: none; }
+.presenting main, .presenting header { max-width: 1150px; }
+.presenting #now, .presenting #picks { font-size: clamp(1.15rem,1.65vw,1.65rem); }
+.presenting #transport button { font-weight: 700; font-size: clamp(1rem,1.6vw,1.45rem); min-height: 50px; }
+.presenting #shortcuts { margin-top: 14px; text-align: center; }
+.presenting #set { border: none; }
+@media(max-width:700px) {
+  #picks { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pick { grid-template-columns: 1fr; }
+  .item { flex-wrap: wrap; }
+  .item > div { min-width: 100px; }
+}
+.pick button:first-child { min-width: 0; grid-template-columns: minmax(0,1fr); }
+@media (min-width: 701px) {
+  .presenting header { display: flex; flex-direction: row-reverse; align-items: center; gap: 24px; }
+  .presenting header .row:first-child { flex: 1; }
+  .presenting #now .item { padding: 4px 0; }
+  .presenting #set { margin-top: 0; }
+  .presenting #transport { margin-bottom: 0; }
+  .presenting #status:empty { margin: 0; }
+}

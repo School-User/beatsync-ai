@@ -39,3 +39,15 @@ In the Spotify app select the laptop as the playback device, and select the
 speaker in the laptop's sound settings. Verify the active device in the remote.
 **Pause Spotify and return to decks** switches back without starting local playback.
 Spotify streams stay in the Spotify app. EQ, beat sync and crossfading apply to files only.
+
+### In-class demo
+
+Use **+ Pick** to choose up to six tracks from search, playlists or the current song.
+**Present** hides the library, keeps the current track visible and requests full screen.
+Press 1–6 to choose a song or Space to pause and resume. **Edit picks** returns to setup.
+The picks live only in the open remote window. Closing it or disconnecting clears them.
+
+For hands-on mixing, use **Load demo decks** then **Play both**. The two original
+eight-bar loops start at 120 and 128 BPM. Try SYNC on B to match A, then move
+the crossfader or lower the bass on one deck. The loops use their built-in timing
+and work without a Spotify connection. Loading files runs the actual beat tracker.

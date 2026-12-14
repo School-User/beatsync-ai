@@ -2,8 +2,76 @@ const $ = id => document.getElementById(id);
 let playbackError;
 const status = text => { playbackError = null; $('status').textContent = text; };
 let view, poll, latest = 0, busy = false;
+const picks = [];
+let presenting = false, activeId;
+
+function setPresentation(on) {
+  presenting = on;
+  document.body.classList.toggle('presenting', on);
+  $('present').textContent = on ? 'Edit picks' : 'Present';
+  $('shortcuts').hidden = !on;
+  if (on) {
+    status('');
+    window.scrollTo(0, 0);
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+function drawPicks() {
+  $('count').textContent = picks.length + ' / 6';
+  $('present').disabled = !picks.length;
+  $('picks').replaceChildren();
+  picks.forEach((item, index) => {
+    const tile = document.createElement('div');
+    tile.className = 'pick';
+    const play = button('', () => control('play', item.id));
+    play.dataset.track = item.id;
+    play.setAttribute('aria-pressed', String(item.id === activeId));
+    const key = document.createElement('kbd');
+    key.textContent = index + 1;
+    const name = document.createElement('strong');
+    name.textContent = item.name;
+    const artist = document.createElement('small');
+    artist.textContent = item.artist + (item.explicit ? ' · Explicit' : '');
+    play.append(key, name, artist);
+    const remove = button('Remove', () => { picks.splice(index, 1); drawPicks(); });
+    remove.className = 'setup';
+    remove.setAttribute('aria-label', 'Remove ' + item.name);
+    const link = document.createElement('a');
+    link.href = 'https://open.spotify.com/track/' + encodeURIComponent(item.id);
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    link.textContent = 'Open in Spotify';
+    tile.append(play, link, remove);
+    $('picks').append(tile);
+  });
+}
+
+function pick(item) {
+  if (picks.some(t => t.id === item.id)) return status('That song is already in your picks.');
+  if (picks.length >= 6) return status('Remove a pick to make room for another song.');
+  picks.push(item);
+  drawPicks();
+  status('Added ' + item.name + ' to slot ' + picks.length + '.');
+}
+
+$('present').onclick = () => setPresentation(!presenting);
+document.addEventListener('keydown', e => {
+  if (!presenting || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    control($('toggle').dataset.action);
+  } else if (/^[1-6]$/.test(e.key) && picks[e.key - 1]) {
+    e.preventDefault();
+    control('play', picks[e.key - 1].id);
+  }
+});
 
 function disconnected() {
+  if (presenting) setPresentation(false);
+  picks.length = 0;
+  activeId = null;
+  drawPicks();
   clearTimeout(poll);
   latest++;
   view = null;
@@ -65,6 +133,10 @@ function row(item, kind, current = false) {
   artist.textContent = item.artist + (item.explicit ? ' · Explicit' : '');
   label.append(artist);
   entry.append(label);
+  const add = button('+ Pick', () => pick(item));
+  add.className = 'setup';
+  add.setAttribute('aria-label', 'Pick ' + item.name);
+  entry.append(add);
   if (!current) entry.append(button('Play', () => control('play', item.id)));
   return entry;
 }
@@ -80,14 +152,14 @@ async function browse(args, title, offset = 0) {
   try {
     const { items, more } = await api({ ...args, offset });
     if (view !== request) return;
-    status('');
+    if (!presenting) status('');
     const kind = args.action === 'playlists' ? 'playlist' : 'track';
     const list = $('resultsList');
     list.append(...items.map(item => row(item, kind)));
     if (!list.children.length && !more) status('No results. Try another search or playlist.');
     $('more').hidden = !more;
   } catch (err) {
-    if (view === request || !view) status(err.message);
+    if (!presenting && (view === request || !view)) status(err.message);
   }
 }
 
@@ -111,6 +183,10 @@ async function refresh() {
   try {
     const now = await api({ action: 'now' });
     if (latest !== id) return;
+    activeId = now.playing ? now.track?.id : null;
+    for (const pad of $('picks').querySelectorAll('[data-track]')) {
+      pad.setAttribute('aria-pressed', String(pad.dataset.track === activeId));
+    }
     $('device').textContent = now.device || 'No active device';
     $('now').replaceChildren(now.track ? row(now.track, 'track', true) :
       'Open Spotify on your device, start a song, then select Refresh.');

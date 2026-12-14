@@ -8,7 +8,7 @@ const source = await readFile(new URL('../_local/spotify.js', import.meta.url), 
 const elements = new Map();
 function getElementById(id) {
   if (!elements.has(id)) elements.set(id, {
-    dataset: {}, children: [], replaceChildren() {}, append() {}, click() {},
+    dataset: {}, children: [], querySelectorAll: () => [], replaceChildren() {}, append() {}, click() {},
   });
   return elements.get(id);
 }
