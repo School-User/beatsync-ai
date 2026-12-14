@@ -89,13 +89,18 @@ function makeDeck(name) {
     setRate(d.rate);
     d.status(message);
   };
-  // Song time this deck is away from the other deck's beat.
-  const beatError = o => phaseShift(o.A.ticks, o.el.currentTime, d.A.ticks, el.currentTime,
-    beatFold(o.A.bpm, o.rate, d.A.bpm, d.rate)) + d.bias;
+  // Remove the manual nudge before wrapping the phase. Adding a large
+  // bias afterwards can leave a permanent one-beat error.
+  const beatError = o => phaseShift(o.A.ticks, o.el.currentTime, d.A.ticks, el.currentTime - d.bias,
+    beatFold(o.A.bpm, o.rate, d.A.bpm, d.rate));
+  d.resetDrift = () => {
+    d.error = 0;
+    if (el.playbackRate !== d.rate) el.playbackRate = d.rate;
+  };
   // Jump straight onto the beat. Small errors left after that are closed by follow().
   d.align = () => {
     el.currentTime = Math.max(0, el.currentTime + beatError(other(d)));
-    d.error = 0;
+    d.resetDrift();
   };
   d.follow = () => {
     const o = other(d);
@@ -103,7 +108,7 @@ function makeDeck(name) {
     const r = syncRate(o.A.bpm, o.rate, d.A.bpm, RANGE);
     if (r === null) return d.unsync(`SYNC off: tempos are more than ${RANGE * 100}% apart.`);
     if (Math.abs(r - d.rate) > 1e-6) setRate(r);
-    if (el.paused || o.el.paused || el.seeking || o.el.seeking) return;
+    if (el.paused || o.el.paused || el.seeking || o.el.seeking) return d.resetDrift();
     d.error += (beatError(o) - d.error) * 0.3;     // single beat markers are a little uneven
     el.playbackRate = d.rate * driftRate(d.error);
   };
@@ -140,7 +145,12 @@ function makeDeck(name) {
   };
   buttons.forEach(b => b.addEventListener('click', () => act[b.dataset.a]()));
   el.addEventListener('play', () => (q('[data-a=play]').textContent = 'Pause'));
-  el.addEventListener('pause', () => (q('[data-a=play]').textContent = 'Play'));
+  el.addEventListener('pause', () => {
+    q('[data-a=play]').textContent = 'Play';
+    // A paused leader must not leave the follower at a corrective speed.
+    const follower = d.synced ? d : other(d);
+    if (follower.synced) follower.resetDrift();
+  });
   // Starting either deck, or seeking the leading one, needs a fresh jump onto the beat.
   // Not 'playing': that also fires after every seek, so each jump would cause another.
   el.addEventListener('play', () => { for (const x of [d, other(d)]) if (x.synced && !x.el.paused && !other(x).el.paused) x.align(); });

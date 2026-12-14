@@ -49,8 +49,12 @@ export function createStage(clock, replay) {
       $('hint').textContent = '';
       return;
     }
-    game = new Game(chart(A, $('level').value));
-    if (clock.currentTime > 0.5) game.skipTo(clock.currentTime);
+    const start = clock.startTime ?? 0, end = clock.endTime ?? Infinity;
+    const notes = chart(A, $('level').value);
+    // An offset can put beats outside the recording. They were never
+    // playable, so exclude them from the score and the best-score key.
+    game = new Game(notes.filter(n => n.t >= start && n.t < end));
+    if (clock.currentTime - start > 0.5) game.skipTo(clock.currentTime);
 
     $('hint').textContent = `${game.notes.length - game.skipped} notes · Press ${KEY_LABELS.join(' ')} or tap the pads when notes reach the circles.`;
   }

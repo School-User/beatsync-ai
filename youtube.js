@@ -10,7 +10,12 @@ let player, api, session = 0, timer;
 let trackId, previousTime, previousFrame, taps = [], reference;
 let chart, preview, pending, currentSection, offset = 0, delay = loadDelay();
 $('delay').value = delay;
-const clock = { currentTime: 0, paused: true, ended: false };
+const clock = {
+  currentTime: 0, paused: true, ended: false,
+  // Express both media boundaries in chart time, including device latency.
+  get startTime() { return songTime(0); },
+  get endTime() { return songTime(player.getDuration() || Infinity); },
+};
 const stage = createStage(clock, () => {
   player.seekTo(0, true);
   player.playVideo();
@@ -179,8 +184,10 @@ function updateClock(now) {
   if ($('tools').hidden || clock.ended) return;
   const t = player.getCurrentTime();
   if (!Number.isFinite(t)) return;
-  clock.currentTime = songTime();
-  if (pending && player.getDuration() > 0) {
+  clock.currentTime = songTime(t);
+  // Loading a saved chart clears the reference input. Defer it until we
+  // know whether the recording the user just chose is playable.
+  if (pending && !reference && player.getDuration() > 0) {
     const saved = pending;
     pending = null;
     applyChart(saved, false);
@@ -197,9 +204,9 @@ function updateClock(now) {
 }
 requestAnimationFrame(updateClock);
 
-function songTime() {
+function songTime(position = player.getCurrentTime()) {
   // A device delay is measured in wall time, even at a different playback rate.
-  return player.getCurrentTime() - (offset + delay * player.getPlaybackRate()) / 1000;
+  return position - (offset + delay * player.getPlaybackRate()) / 1000;
 }
 
 function dismissShare() {
@@ -255,7 +262,7 @@ function applyChart(next, persist = true) {
     const duration = player.getDuration();
     if (!duration) throw new Error('Press play first so BeatSync can read the song length.');
     const grid = mapGrid(next.segments, duration);
-    clearReference();
+    if (persist || reference) clearReference();
     pending = null;
     chart = next;
     offset = next.offset;
@@ -412,6 +419,7 @@ $('reference').addEventListener('change', async e => {
   const status = message => ($('analysis').textContent = message);
   taps = [];
   let track;
+  if (pending) $('saved').textContent = 'Checking your recording. Saved timing is unchanged.';
   status('Decoding your recording…');
   try {
     const bytes = await file.arrayBuffer();
@@ -436,6 +444,9 @@ $('reference').addEventListener('change', async e => {
   } catch (err) {
     if (signal.aborted) return;
     $('reference').value = '';
+    if (pending) $('saved').textContent = 'Press play to load the chart.';
     status((track ? 'Mood unavailable. ' : 'File analysis failed. ') + err.message);
+  } finally {
+    if (reference?.signal === signal) reference = null;
   }
 });
