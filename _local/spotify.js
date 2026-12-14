@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
-const status = text => { $('status').textContent = text; };
+let playbackError;
+const status = text => { playbackError = null; $('status').textContent = text; };
 let view, poll, latest = 0, busy = false;
 
 function disconnected() {
@@ -20,7 +21,11 @@ async function api(args) {
   });
   const data = await response.json();
   if (response.status === 401) disconnected();
-  if (!response.ok) throw new Error(data.error || 'Could not reach Spotify.');
+  if (!response.ok) {
+    const error = new Error(data.error || 'Could not reach Spotify.');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -86,9 +91,22 @@ async function browse(args, title, offset = 0) {
   }
 }
 
+function scheduleRefresh(ms) {
+  clearTimeout(poll);
+  if (!document.hidden && !$('remote').hidden) poll = setTimeout(refresh, ms);
+}
+
+function failedPlayback(err) {
+  status(err.message);
+  playbackError = err;
+  // Refresh state only. Repeating a transport command could skip a track
+  // twice. Leave rate limits to the user and never poll after sign-out.
+  if (err.status !== 429) scheduleRefresh(15000);
+}
+
 async function refresh() {
   clearTimeout(poll);
-  if (document.hidden || $('remote').hidden) return;
+  if (busy || document.hidden || $('remote').hidden) return;
   const id = ++latest;
   try {
     const now = await api({ action: 'now' });
@@ -98,19 +116,21 @@ async function refresh() {
       'Open Spotify on your device, start a song, then select Refresh.');
     $('toggle').dataset.action = now.playing ? 'pause' : 'play';
     $('toggle').textContent = now.playing ? 'Pause' : 'Resume';
-    poll = setTimeout(refresh, 15000);
-  } catch (err) { if (latest === id || $('remote').hidden) status(err.message); }
+    if (playbackError) status('');
+    scheduleRefresh(15000);
+  } catch (err) { if (latest === id || $('remote').hidden) failedPlayback(err); }
 }
 
 async function control(action, id, kind) {
   if (busy) return;
   busy = true;
+  latest++; // A read started before this command is stale.
   status('');
   clearTimeout(poll);
   try {
     await api({ action, id, kind });
-    poll = setTimeout(refresh, 800);
-  } catch (err) { status(err.message); }
+    scheduleRefresh(800);
+  } catch (err) { failedPlayback(err); }
   finally { busy = false; }
 }
 
