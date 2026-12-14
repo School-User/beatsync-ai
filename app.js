@@ -127,8 +127,8 @@ if (location.origin === 'http://127.0.0.1:18763') {
   const liveNote = document.createElement('span');
   liveNote.className = 'note';
   liveNote.setAttribute('role', 'status');
-  const spotify = bindSpotifySurround(live, liveNote);
-  bindHead(head, { set: spatial.set, turn(right) { spatial.turn(right); spotify.turn(right); } }, stage.look);
+  const spotify = bindSpotifySurround(live, liveNote, () => audio.pause());
+  bindHead(head, { set: spatial.set, turn(right, at) { spatial.turn(right, at); spotify.turn(right, at); } }, stage.look);
   const around = document.createElement('button');
   around.textContent = 'Surround';
   around.setAttribute('aria-pressed', 'false');
@@ -144,7 +144,11 @@ if (location.origin === 'http://127.0.0.1:18763') {
     if (!frame.src) frame.src = origin + '/#deck-S';       // S for stage; the DJ page uses A and B
     chooser.showModal();
   };
-  audio.addEventListener('play', () => { if (frame.src) frame.contentWindow.postMessage('pause-spotify', origin); });
+  // Only one player at a time. The app on this laptop needs no sign-in. The picker also reaches other devices.
+  audio.addEventListener('play', () => {
+    fetch('spotify-surround/pause').catch(() => {});
+    if (frame.src) frame.contentWindow.postMessage('pause-spotify', origin);
+  });
   window.addEventListener('message', async ({ origin: from, source, data }) => {
     if (from !== origin || source !== frame.contentWindow) return;
     if (data === 'pause-decks') return audio.pause();

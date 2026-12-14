@@ -88,11 +88,16 @@ Then run `surround.py` once without `HF_HUB_OFFLINE` so it can download the mode
 
 ### Spotify
 
-**Spotify surround** works live on any song in the Spotifast app, without splitting it. `spotify_surround.py`
-sends only Spotifast's sound through virtual speakers in PipeWire. What both stereo channels share stays in
-front, and what differs goes behind you. This is less precise than splitting a file. It follows
-**Head tracking**, and turns off when you select it again or close the page. Nothing is recorded, and the
-light show and game still need your own files.
+**Spotify surround** works live on any song in the Spotifast app. `spotify_surround.py` catches only Spotifast's
+sound in PipeWire. Demucs splits it while it plays (`surround.py --live`), and each part comes from its own virtual
+speaker: vocals in the center, drums in front, other instruments behind you. It follows **Head tracking**.
+
+- Sound arrives about 1.1 seconds late, so pausing and skipping take a moment. Turning your head does not lag.
+- It keeps the NVIDIA GPU working (about 1 GB of memory, 18 W), so plug in the laptop.
+- If the GPU or Demucs is not available, it switches to a simple version: what both stereo channels share stays
+  in front, and what differs goes behind you.
+- Sound is only in memory. Nothing is recorded, and the light show and game still need your own files.
+- `/mnt/1tb/ComfyUI/.venv/bin/python test/check_live_split.py` checks the splitter.
 
 ## Head tracking (Sony headphones)
 
@@ -105,12 +110,19 @@ such as the ULT WEAR and WH-1000XM5.
 2. Select **Head tracking**, face the screen and select **Recenter**.
 3. If the sound turns with you, or the lights go the wrong way, turn on **Reverse**.
 
+Like AirPods, if you face a new direction for 6 seconds, that becomes the front and the sound glides there.
+While the webcam sees your face, the screen stays the front instead. The sound is also aimed where your head
+will be in 120 ms, to make up for Bluetooth delay. Both follow
+[Android's head tracking](https://android.googlesource.com/platform/frameworks/av/+/refs/heads/main/media/libheadtracking/) (Apache-2.0).
+
 **Use webcam** adds face tracking with MediaPipe Face Landmarker, a neural network. It finds where your face
-points, removes drift from the headphones and sets **Reverse** by itself after a few head turns. It also works
+points, removes drift from the headphones and sets **Reverse** by itself after a few head turns. It also fits the sound
+to you live: the speakers stay put when you lean or move, and the difference between your ears follows your
+head width, measured with your iris as a ruler (nearly the same size in everyone). It cannot measure ear shape. It also works
 without the headphones. Video is processed in the browser and never saved or sent. The library loads from
 jsDelivr; the model (Apache-2.0, Google) is in `models/face_landmarker/`.
 
-Songs play quieter with head tracking on, because the 3D effect would distort loud ones. Turn the volume up.
+Songs play slightly quieter with head tracking on, because the 3D effect would distort loud ones.
 Turn off other surround processing, such as `surround on`, while using this. `python3 head.py` checks the
 sensor without the page. Reading it needs `/etc/udev/rules.d/70-sony-head-tracker.rules`:
 

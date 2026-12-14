@@ -1,6 +1,7 @@
 """Turn a stereo song into a 5.1 mix by splitting it into parts with Demucs (github.com/adefossez/demucs, MIT).
 
 The web server imports this and starts it as a separate program, because Demucs needs PyTorch.
+"surround.py --live" does the same to sound that is playing right now, for spotify_surround.py.
 Vocals go to the center, drums to the front, bass to the subwoofer channel, and other
 instruments plus the sides of the vocals to the back.
 """
@@ -50,13 +51,17 @@ def prepare(song):
     yield {'ready': True}
 
 
-def mix(parts):
+def place(parts):
     """5.1 channels (L R C LFE BL BR) from {name: 2 x samples}. All channels added together give the song back."""
     import torch
     vocals = parts['vocals']
     middle, side = (vocals[0] + vocals[1]) / 2, (vocals[0] - vocals[1]) / 2
     back, bass = parts['other'], parts['bass'].mean(0)
-    sound = torch.stack([parts['drums'][0], parts['drums'][1], middle, bass, back[0] + side, back[1] - side])
+    return torch.stack([parts['drums'][0], parts['drums'][1], middle, bass, back[0] + side, back[1] - side])
+
+
+def mix(parts):
+    sound = place(parts)
     return sound * min(1, 0.98 / max(sound.abs().max().item(), 1e-9))
 
 
@@ -82,5 +87,73 @@ def split(song, target):
     draft.rename(target)                                 # the page never sees a half-written song
 
 
+HOP, AHEAD, BLEND = int(RATE * 0.5), int(RATE * 0.25), int(RATE * 0.1)
+SPARE = 0.2                                              # seconds of sound kept ready in case the GPU is briefly busy
+
+
+def live_parts(read, separate, names, window):
+    """Split sound as it arrives. read(n) gives 2 x n samples or None at the end, separate(2 x window) gives parts x 2 x window.
+
+    Every half second the model hears the last 7.8 s again. Only a piece near the end is used, with a little
+    of what comes after it, and each piece fades into the next so the joins cannot be heard.
+    Yields 6 x HOP samples, delayed by AHEAD + BLEND + HOP."""
+    import torch
+    heard = torch.zeros(2, window)
+    tail = torch.zeros(len(names), 2, BLEND)
+    rise = torch.sin(torch.linspace(0, torch.pi / 2, BLEND)) ** 2
+    end = window - AHEAD
+    while (new := read(HOP)) is not None:
+        heard = torch.cat([heard[:, HOP:], new], 1)
+        parts = separate(heard) if heard.abs().max() > 1e-5 else torch.zeros(len(names), 2, window)
+        piece = parts[:, :, end - HOP - BLEND:end].clone()
+        piece[:, :, :BLEND] = tail * (1 - rise) + piece[:, :, :BLEND] * rise
+        tail, piece = piece[:, :, HOP:], piece[:, :, :HOP]
+        # Whatever the model missed stays in the song, with the other instruments.
+        piece[names.index('other')] += heard[:, end - HOP - BLEND:end - BLEND] - piece.sum(0)
+        yield place(dict(zip(names, piece)))
+
+
+def live(source, sink, group):
+    # If the source is missing, parec records the headphones instead, and the sound loops as an echo.
+    sinks = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, check=True).stdout
+    if source not in [line.split('\t')[1] for line in sinks.splitlines()]:
+        sys.exit(f'{source} is missing, so the split cannot hear only Spotify.')
+    import numpy as np
+    import torch
+    from demucs.pretrained import get_model
+    model = get_model('htdemucs')
+    model = model.models[0].cuda().eval()                # fails without the GPU, and the caller falls back
+    window = int(model.segment * RATE)
+
+    def separate(sound):
+        mean, scale = sound.mean(), sound.std() + 1e-5
+        with torch.inference_mode(), torch.autocast('cuda', dtype=torch.float16):
+            return (model(((sound - mean) / scale)[None].cuda())[0].float() * scale).cpu()
+
+    for _ in range(3):                                   # the first runs are slow
+        separate(torch.randn(2, window) * 0.1)
+    stay = ['setpriv', '--pdeathsig', 'TERM']            # these stop when this program does
+    raw = ['--raw', '--format=float32le', f'--rate={RATE}', f'--property=node.group={group}']
+    ears = subprocess.Popen([*stay, 'parec', '-d', source + '.monitor', *raw, '--property=node.dont-fallback=true', '--property=node.dont-reconnect=true', '--channels=2', '--latency-msec=40'], stdout=subprocess.PIPE)
+    mouth = subprocess.Popen([*stay, 'pacat', '-p', '-d', sink, *raw, '--property=node.dont-fallback=true', '--property=node.dont-reconnect=true', '--channels=6', '--latency-msec=600',
+                              '--channel-map=front-left,front-right,front-center,lfe,rear-left,rear-right'], stdin=subprocess.PIPE)
+
+    def read(n):
+        data = ears.stdout.read(n * 8)
+        return torch.from_numpy(np.frombuffer(data, np.float32).copy()).view(-1, 2).T if len(data) == n * 8 else None
+
+    first = True
+    for sound in live_parts(read, separate, model.sources, window):
+        if first:
+            mouth.stdin.write(bytes(int(SPARE * RATE) * 24))
+            print('ready', flush=True)
+        first = False
+        mouth.stdin.write(sound.T.contiguous().numpy().tobytes())
+        mouth.stdin.flush()
+
+
 if __name__ == '__main__':
-    split(sys.argv[1], Path(sys.argv[2]))
+    if sys.argv[1] == '--live':
+        live(*sys.argv[2:])
+    else:
+        split(sys.argv[1], Path(sys.argv[2]))

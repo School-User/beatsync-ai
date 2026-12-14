@@ -1,11 +1,14 @@
+import { HOME, moved } from './spatial.js';
+
 // Live surround for the Spotifast app. The local server does the sound work while this is on.
-export function bindSpotifySurround(button, note) {
-  let source, timer, right = 0, sent = 0;
+// onPlay runs when Spotifast starts playing.
+export function bindSpotifySurround(button, note, onPlay) {
+  let playing, source, timer, right = 0, at = HOME, sent = { right: 0, at: HOME };
   const send = () => {
     timer = null;
-    if (!source || Math.abs(right - sent) < 0.03) return;      // under two degrees is not worth it
-    sent = right;
-    fetch('spotify-surround/turn/' + right.toFixed(3)).catch(() => {});
+    if (!source || Math.abs(right - sent.right) < 0.03 && !moved(sent.at, at)) return;      // under two degrees is not worth it
+    sent = { right, at };
+    fetch('spotify-surround/aim/' + [right, at.x, at.toward, at.fit].map(v => v.toFixed(3)).join('/')).catch(() => {});
   };
   function stop(text) {
     source?.close();
@@ -17,15 +20,18 @@ export function bindSpotifySurround(button, note) {
     if (source) return stop('');
     button.setAttribute('aria-pressed', true);
     note.textContent = 'Starting Spotify surround…';
-    sent = 0;
+    sent = { right: 0, at: HOME };
+    playing = false;
     source = new EventSource('spotify-surround');
     source.onerror = () => stop('The local demo server stopped. Start demo.py again.');
     source.onmessage = ({ data }) => {
-      const { say, failed } = JSON.parse(data);
+      const { say, failed, playing: now = false } = JSON.parse(data);
       if (failed) return stop(failed);
+      if (now && !playing) onPlay();
+      playing = now;
       note.textContent = say;
       if (!timer) send();
     };
   });
-  return { turn(to) { right = to; if (source) timer ??= setTimeout(send, 80); } };
+  return { turn(to, where = HOME) { right = to; at = where; if (source) timer ??= setTimeout(send, 80); } };
 }

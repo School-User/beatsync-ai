@@ -5,12 +5,20 @@ const EVERY = 50;                         // ms between looks, to leave time for
 
 // The model's 4x4 matrix turns a front-facing head into the one in the picture (x right, y up,
 // z toward the camera). Its third column is where the nose points. The picture is not mirrored,
-// so the picture's left is the person's right.
+// so the picture's left is the person's right. The last column is where the head is, in cm.
 export function faceLook(m) {
-  return { right: Math.atan2(-m[8], m[10]), up: Math.asin(Math.max(-1, Math.min(1, m[9]))) };
+  return { right: Math.atan2(-m[8], m[10]), up: Math.asin(Math.max(-1, Math.min(1, m[9]))), x: -m[12], toward: m[14] };
 }
 
-// Calls onLook({right, up}) in radians, or onLook(null) when no face is in view. Returns a stop function.
+// Head width in cm. The colored part of the eye is about 1.17 cm wide in nearly everyone, so it works
+// as a ruler. The sides of the head are about 6 cm farther from the camera than the eyes, so they look smaller.
+export function headWidth(points, width, height, distance) {
+  const apart = (a, b) => Math.hypot((points[a].x - points[b].x) * width, (points[a].y - points[b].y) * height);
+  const iris = (apart(469, 471) + apart(474, 476)) / 2;
+  return apart(234, 454) / iris * 1.17 * (distance + 6.2) / distance;
+}
+
+// Calls onLook({right, up, x, toward, head}) in radians and cm, or onLook(null) when no face is in view. Returns a stop function.
 export async function watchFace(onLook, signal) {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
   let model, timer;
@@ -43,8 +51,9 @@ export async function watchFace(onLook, signal) {
       if (!model) return;
       if (video.currentTime !== last) {
         last = video.currentTime;
-        const found = model.detectForVideo(video, performance.now()).facialTransformationMatrixes[0];
-        onLook(found ? faceLook(found.data) : null);
+        const { facialTransformationMatrixes: [found], faceLandmarks: [points] } = model.detectForVideo(video, performance.now());
+        const look = found && faceLook(found.data);
+        onLook(look ? { ...look, head: headWidth(points, video.videoWidth, video.videoHeight, -look.toward) } : null);
       }
       timer = setTimeout(look, EVERY);
     })();

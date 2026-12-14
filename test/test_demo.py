@@ -141,11 +141,14 @@ class PrivateRemote(unittest.TestCase):
         def events():
             yield {'say': 'on'}
         with patch.object(demo, 'SITE', self.server.origin), patch.object(demo, 'REMOTE', 'http://other'), \
-                patch.object(demo.spotify_surround, 'stream', events), patch.object(demo.spotify_surround, 'turn') as turn:
+                patch.object(demo.spotify_surround, 'stream', events), patch.object(demo.spotify_surround, 'aim') as aim:
             self.assertIn(b'"on"', self.request('/spotify-surround')[2])
-            self.assertEqual(self.request('/spotify-surround/turn/-0.500')[0], 200)
-            turn.assert_called_once_with(-0.5)
-            self.assertEqual(self.request('/spotify-surround/turn/nan')[0], 404)
+            self.assertEqual(self.request('/spotify-surround/aim/-0.500/0.100/0.000/1.050')[0], 200)
+            aim.assert_called_once_with(-0.5, 0.1, 0.0, 1.05)
+            with patch.object(demo, 'spotifast', return_value=True) as app:
+                self.assertEqual(self.request('/spotify-surround/pause')[0], 200)
+                app.assert_called_once_with('pause')
+            self.assertEqual(self.request('/spotify-surround/aim/nan/0.100/0.000/1.050')[0], 404)
             for script in demo.ROOT.glob('*.js'):
                 self.assertEqual(self.request('/' + script.name)[0], 200, script.name)
 

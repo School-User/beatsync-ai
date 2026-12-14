@@ -259,9 +259,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(403, 'Use the BeatSync page.')
             if path == '/spotify-surround':
                 return self.events(spotify_surround.stream())
-            if not re.fullmatch(r'/spotify-surround/turn/-?\d\.\d{3}', path):
+            if path == '/spotify-surround/pause':        # a song on the page starts, and two at once sound like an echo
+                return self.reply({'ok': spotifast('pause')})
+            if not re.fullmatch(r'/spotify-surround/aim(/-?\d\.\d{3}){4}', path):
                 raise Problem(404, 'Unknown file.')
-            spotify_surround.turn(float(path.rsplit('/', 1)[1]))
+            spotify_surround.aim(*map(float, path.split('/')[3:]))
             return self.reply({'ok': True})
         if path.startswith('/surround/'):
             song = library.songs.get(path[10:].removesuffix('.flac'))

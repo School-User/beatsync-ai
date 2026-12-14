@@ -1,4 +1,5 @@
 import { watchFace } from './face.js';
+import { HOME } from './spatial.js';
 
 // Head tracking math. Input is the headphones' rotation vector in radians (x right, y forward, z up).
 const mul = (a, b) => [
@@ -25,6 +26,71 @@ export function facing(q, center) {
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const FRESH = 500;                        // ms before an old reading stops counting
 const TURNED = 0.09;                      // radians, about 5 degrees
+// These behave like AirPods. The method and numbers come from Android's head tracking (Apache-2.0):
+// media/libheadtracking and SpatializerPoseController.cpp.
+const AHEAD = 120;                        // ms: Bluetooth sound is late, so aim where the head will be
+const MAX_LEAD = 0.35;                    // radians, so a jerk cannot throw the sound far off
+const STILL = 6000;                       // ms facing one way before that becomes the front
+const STILL_RANGE = 10.5 * Math.PI / 180;
+const GLIDE = 0.8 / 1000;                 // radians per ms
+
+// Moves the front to where the head has settled, unless the webcam knows where the screen is.
+export class Front {
+  constructor() { this.reset(); }
+  reset() {
+    this.goal = this.front = 0;
+    this.rest = this.last = null;
+  }
+  // Takes the direction from the starting front. Returns it from the current front.
+  turn(right, now, screenKnown) {
+    if (screenKnown) {
+      this.goal = 0;
+      this.rest = null;
+    } else if (!this.rest || Math.abs(wrap(right - this.rest.right)) > STILL_RANGE) this.rest = { right, now };
+    else if (now - this.rest.now >= STILL) {
+      this.goal = right;
+      this.rest = { right, now };
+    }
+    const step = GLIDE * (now - (this.last ?? now)), left = wrap(this.goal - this.front);
+    this.front = wrap(this.front + Math.max(-step, Math.min(step, left)));
+    this.last = now;
+    return wrap(right - this.front);
+  }
+}
+
+const AVERAGE_HEAD = 15.3;                // cm, also the size the 3D sound filters were measured on
+
+// Follows where the listener is and how big their head is, from the webcam.
+export class Place {
+  constructor() { this.reset(); }
+  reset() {
+    this.home = this.seen = this.last = null;
+    this.at = { ...HOME };
+    this.widths = [];
+  }
+  recenter() { this.home = this.seen; }
+  fromFace(look) {
+    this.seen = look && { x: look.x, toward: look.toward };
+    this.home ??= this.seen;
+    // Only a straight look shows the full width. The middle of many looks hides bad ones.
+    if (look && Math.abs(look.right) < 0.17 && Math.abs(look.up) < 0.25 && look.head > 11 && look.head < 20) {
+      this.widths = [...this.widths, look.head].slice(-100);
+    }
+  }
+  get head() {
+    return this.widths.length < 20 ? null : [...this.widths].sort((a, b) => a - b)[this.widths.length >> 1];
+  }
+  // Smoothed. With no face in view, it slowly returns to the starting place.
+  step(now) {
+    const limit = cm => Math.max(-0.4, Math.min(0.4, cm / 100));
+    const to = this.seen ? { x: limit(this.seen.x - this.home.x), toward: limit(this.seen.toward - this.home.toward) } : HOME;
+    const fit = this.head ? Math.max(0.85, Math.min(1.15, this.head / AVERAGE_HEAD)) : 1;
+    const k = 1 - Math.exp(-(now - (this.last ?? now)) / (this.seen ? 250 : 1500));
+    const go = (from, end) => from + (end - from) * k;
+    this.last = now;
+    return this.at = { x: go(this.at.x, to.x), toward: go(this.at.toward, to.toward), fit: go(this.at.fit, fit) };
+  }
+}
 
 // Combines both sensors. Headphones are quick but have no idea where the screen is, and drift.
 // The webcam knows where the screen is, but is slower and loses the face on big turns.
@@ -33,12 +99,14 @@ export class Fusion {
   constructor() { this.reset(); }
   reset() {
     this.head = this.cam = this.mark = null;
+    this.recent = [];
     this.offset = { right: 0, up: 0 };
     this.zero = { right: 0, up: 0 };      // webcam direction that counts as straight ahead
     this.agree = 0;                       // below zero: the sensors turn opposite ways
   }
   restartHead() {
     this.head = this.mark = null;
+    this.recent = [];
     this.offset = { right: 0, up: 0 };
     this.agree = 0;
   }
@@ -46,7 +114,21 @@ export class Fusion {
     if (this.cam) this.zero = { right: this.cam.right, up: this.cam.up };
     this.restartHead();
   }
-  fromHead({ right, up }, now) { this.head = { right, up, now }; }
+  fromHead({ right, up }, now) {
+    this.head = { right, up, now };
+    this.recent = [...this.recent.filter(r => now - r.now < 150), this.head];
+  }
+  // How far the head will turn before the sound arrives: the slope of a line through the last readings.
+  lead() {
+    let n = 0, t = 0, a = 0, tt = 0, ta = 0;
+    for (const r of this.recent) {
+      const dt = r.now - this.head.now, da = wrap(r.right - this.head.right), w = Math.exp(dt / 60);
+      n += w; t += w * dt; a += w * da; tt += w * dt * dt; ta += w * dt * da;
+    }
+    const spread = n * tt - t * t;
+    if (this.recent.length < 4 || spread < 1) return 0;
+    return Math.max(-MAX_LEAD, Math.min(MAX_LEAD, AHEAD * (n * ta - t * a) / spread));
+  }
 
   // Returns true when the headphones' directions turn out to be reversed.
   fromFace(look, now) {
@@ -69,7 +151,7 @@ export class Fusion {
   // The best direction right now, or null if neither sensor has a recent reading.
   look(now) {
     if (this.head && now - this.head.now <= FRESH) {
-      return { right: wrap(this.head.right + this.offset.right), up: this.head.up + this.offset.up, by: 'headphones' };
+      return { right: wrap(this.head.right + this.lead() + this.offset.right), up: this.head.up + this.offset.up, by: 'headphones' };
     }
     if (this.cam && now - this.cam.now <= FRESH) {
       return { right: wrap(this.cam.right - this.zero.right), up: this.cam.up - this.zero.up, by: 'webcam' };
@@ -91,11 +173,11 @@ export function bindHead(button, spatial, onLook) {
   const key = 'beatsync:head-reverse';
   try { reverse.checked = localStorage.getItem(key) === '1'; } catch {}
   let source, center, smooth, camera, message = '', faceNote = '';
-  const fusion = new Fusion();
+  const fusion = new Fusion(), front = new Front(), place = new Place();
 
   function aim(look) {
     onLook(look);
-    spatial.turn(look.right);
+    spatial.turn(look.right, place.step(performance.now()));
   }
   function show() {
     const now = performance.now(), look = fusion.look(now);
@@ -105,18 +187,21 @@ export function bindHead(button, spatial, onLook) {
       return aim({ right: 0, up: 0 });
     }
     // Average as vectors, so passing straight behind does not swing through the front.
-    const target = [Math.sin(look.right), Math.cos(look.right), look.up];
+    const seen = fusion.cam && now - fusion.cam.now <= FRESH;
+    const facingTo = front.turn(look.right, now, seen);
+    const target = [Math.sin(facingTo), Math.cos(facingTo), look.up];
     smooth = smooth ? smooth.map((v, i) => v + (target[i] - v) * 0.4) : target;
     const right = Math.atan2(smooth[0], smooth[1]), turn = Math.round(right * 180 / Math.PI);
-    const both = look.by === 'headphones' && fusion.cam && now - fusion.cam.now <= FRESH;
+    const both = look.by === 'headphones' && seen;
     note.textContent = `Tracking with ${both ? 'headphones and webcam' : look.by} · ${Math.abs(turn)}° ${turn < 0 ? 'left' : 'right'}` +
-      (faceNote ? ` · ${faceNote}` : '');
+      (seen && place.head ? ` · fitted to your head, about ${place.head.toFixed(1)} cm wide` : '') + (faceNote ? ` · ${faceNote}` : '');
     aim({ right, up: smooth[2] });
   }
   function setReverse(on) {
     reverse.checked = on;
     center = null;                        // the sensor's directions changed, so measure from here
     fusion.restartHead();
+    front.reset();
     try { localStorage.setItem(key, on ? '1' : '0'); } catch {}
   }
   async function setWebcam(on) {
@@ -124,6 +209,7 @@ export function bindHead(button, spatial, onLook) {
     camera?.abort();
     camera = null;
     fusion.cam = null;
+    place.reset();
     fusion.zero = { right: 0, up: 0 };
     faceNote = '';
     if (!on) return;
@@ -133,6 +219,7 @@ export function bindHead(button, spatial, onLook) {
     try {
       await watchFace(look => {
         faceNote = look ? '' : 'No face in view.';
+        place.fromFace(look);
         if (fusion.fromFace(look, performance.now())) setReverse(!reverse.checked);
         show();
       }, mine.signal);
@@ -153,6 +240,7 @@ export function bindHead(button, spatial, onLook) {
     source = center = smooth = null;
     setWebcam(false);
     fusion.reset();
+    front.reset();
     spatial.set('head', on);
     aim({ right: 0, up: 0 });
     if (!on) return;
@@ -166,6 +254,7 @@ export function bindHead(button, spatial, onLook) {
         message = say;
         center = null;                    // the sensor may restart from a new zero
         fusion.restartHead();
+        front.reset();
         return show();
       }
       let q = quaternion(r);
@@ -177,6 +266,6 @@ export function bindHead(button, spatial, onLook) {
   }
   button.addEventListener('click', () => set(button.getAttribute('aria-pressed') !== 'true'));
   webcam.addEventListener('click', () => setWebcam(webcam.getAttribute('aria-pressed') !== 'true'));
-  recenter.addEventListener('click', () => { center = smooth = null; fusion.recenter(); });
+  recenter.addEventListener('click', () => { center = smooth = null; fusion.recenter(); front.reset(); place.recenter(); });
   reverse.addEventListener('change', () => setReverse(reverse.checked));
 }
