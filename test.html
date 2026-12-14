@@ -39,6 +39,9 @@ try {
       },
     });
     check(early && early.ticks === result.ticks, 'Beat data changed during mood analysis');
+    // The first few markers are the tracker settling in.
+    const late = result.ticks.slice(4).map(t => Math.abs(t - Math.round(t * bpm / 60) * 60 / bpm));
+    check(Math.max(...late) < 0.045, `Beat markers up to ${Math.round(Math.max(...late) * 1000)} ms off`);
     check(Math.abs(result.bpm - bpm) <= 1, `Expected ${bpm} BPM, got ${result.bpm}`);
     for (const label of ['happy', 'sad', 'relaxed', 'aggressive', 'danceable']) {
       const score = result.moods[label];

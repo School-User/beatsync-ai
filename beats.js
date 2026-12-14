@@ -27,13 +27,49 @@ export function syncRate(bpmA, rateA, bpmB, range = 0.16) {
   return Math.abs(r - 1) <= range + 1e-9 ? r : null;
 }
 
-// Seconds (song time) to move deck B so its beats line up with deck A's: smallest shift, in (-0.5, 0.5] beat.
-export function phaseShift(ticksA, tA, ticksB, tB) {
+// How many deck B beats play per deck A beat once B runs at the synced rate: 1, or a power of
+// two when one song was read at half or double tempo.
+export function beatFold(bpmA, rateA, bpmB, rateB) {
+  return 2 ** Math.round(Math.log2(bpmB * rateB / (bpmA * rateA)));
+}
+
+// Seconds (song time) to move deck B so its beats line up with deck A's, by the smallest shift.
+// Uses the finer of the two beat grids, so every beat of the slower one lands on a beat.
+export function phaseShift(ticksA, tA, ticksB, tB, fold = 1) {
   const pa = beatPhase(ticksA, tA), pb = beatPhase(ticksB, tB);
   if (pa === null || pb === null) return 0;
-  let d = pa - pb;
-  if (d > 0.5) d -= 1;
-  if (d <= -0.5) d += 1;
   const i = lastTick(ticksB, tB);
-  return d * (ticksB[i + 1] - ticksB[i]);
+  const gap = (ticksB[i + 1] - ticksB[i]) * Math.min(1, fold);
+  const d = pa * Math.max(1, fold) - pb * Math.max(1, 1 / fold);
+  return (d - Math.round(d)) * gap;
+}
+
+// Speed factor that closes a beat error over about two seconds. Capped at 2% so it is hard to
+// hear, and 1 for errors too small to notice.
+export function driftRate(error) {
+  return Math.abs(error) < 0.005 ? 1 : 1 + Math.max(-0.02, Math.min(0.02, error / 2));
+}
+
+// The beat tracker can place every marker early or late by the same amount. Find the one shift,
+// in seconds, that puts the markers where sounds actually start. Returns 0 unless a shift is
+// clearly better, so songs with soft or busy beats keep the tracker's timing.
+export function markerShift(samples, rate, ticks) {
+  const HOP = 256, REACH = 0.15, CLEARLY = 1.5;
+  const n = Math.floor(samples.length / HOP), level = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let j = i * HOP; j < (i + 1) * HOP; j++) sum += samples[j] * samples[j];
+    level[i] = Math.log1p(1000 * sum / HOP);
+  }
+  const rise = i => (i > 0 && i < n ? Math.max(0, level[i] - level[i - 1]) : 0);
+  const reach = Math.round(REACH * rate / HOP);
+  const at = ticks.map(t => Math.round(t * rate / HOP));
+  const raw = k => at.reduce((s, i) => s + rise(i + k), 0);
+  const scores = [];
+  for (let k = -reach - 2; k <= reach + 2; k++) scores.push(raw(k));
+  // Markers are uneven by a few ms, so count neighbouring steps together.
+  const score = k => { const c = k + reach + 2; return scores[c - 2] + scores[c - 1] + scores[c] + scores[c + 1] + scores[c + 2]; };
+  let best = 0;
+  for (let k = -reach; k <= reach; k++) if (score(k) > score(best)) best = k;
+  return score(best) > CLEARLY * score(0) ? best * HOP / rate : 0;
 }

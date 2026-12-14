@@ -10,7 +10,8 @@ Intro to AI final project. Pick a song and the page:
 
 **DJ mode** (`dj.html`): two decks with tempo (±16%, key lock), 3-band EQ, volume, an equal-power
 crossfader, scrolling waveforms with the AI's beat markers, and SYNC, which matches deck tempos
-(handling half/double-tempo readings) and lines up the beats once.
+(handling half/double-tempo readings) and keeps the beats aligned during playback.
+Press SYNC again or adjust the following deck’s tempo to stop syncing.
 
 **Start playing when the tempo appears.** Beat tracking runs in a Web Worker. The five mood
 models run next, so the light show and game can start while the colors are still being calculated.
@@ -68,7 +69,7 @@ the worker and models. The libraries load from jsDelivr, which requires an inter
 
 ## Try a round without uploading a song
 
-Select **Try demo** or open [Neon Loop](./#demo). Choose **Rhythm game**, set the
+Select **Try demo** or open [Neon Loop](https://school-user.github.io/beatsync-ai/#demo). Choose **Rhythm game**, set the
 difficulty, and press play. The 18-second synth track and its 120 BPM chart work
 offline once loaded. **Analyze demo with AI** runs the usual beat tracker and
 mood models on the same audio. Loading those libraries may require internet access.
@@ -124,4 +125,4 @@ Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube l
 ## Not done yet
 
 - Microphone input (live beat tracking is a different problem).
-- DJ SYNC aligns once; tracks drift slowly (use the nudge buttons).
+- DJ SYNC follows the detected beats. Use the nudge buttons if the markers are off.

@@ -1,6 +1,6 @@
 // Two-deck DJ controller. Each deck: <audio> -> EQ (low/mid/high) -> volume -> crossfader -> speakers.
 import { bindTrack } from './track.js';
-import { lastTick, beatPhase, syncRate, phaseShift } from './beats.js';
+import { lastTick, beatPhase, syncRate, beatFold, phaseShift, driftRate } from './beats.js';
 
 const RANGE = 0.16;                  // tempo slider +-16%
 const ctx = new AudioContext();      // starts suspended; resumed on the first Play click
@@ -19,9 +19,9 @@ function makeDeck(name) {
     <div class="row">
       <button data-a="play" disabled>Play</button>
       <button data-a="cue" disabled title="Back to the first beat">Cue</button>
-      <button data-a="sync" disabled>SYNC</button>
-      <button data-a="back" disabled title="Nudge back">◀</button>
-      <button data-a="fwd" disabled title="Nudge forward">▶</button>
+      <button data-a="sync" aria-pressed="false" disabled>SYNC</button>
+      <button data-a="back" disabled title="Nudge back" aria-label="Nudge back">◀</button>
+      <button data-a="fwd" disabled title="Nudge forward" aria-label="Nudge forward">▶</button>
     </div>
     <div class="tempo"><span>Tempo</span><input type="range" class="rate" min="${-RANGE * 100}" max="${RANGE * 100}" step="0.1" value="0"><span class="ratev">0.0%</span></div>
     <div class="knobs">
@@ -44,12 +44,14 @@ function makeDeck(name) {
   ctx.createMediaElementSource(el).connect(eq.low).connect(eq.mid).connect(eq.high).connect(vol).connect(xf).connect(ctx.destination);
 
   const q = s => root.querySelector(s);
-  const d = { name, root, el, xf, A: null, status: s => (q('.dstatus').textContent = s) };
+  const d = { name, root, el, xf, A: null, rate: 1, synced: false, status: s => (q('.dstatus').textContent = s) };
   const buttons = root.querySelectorAll('button');
 
   bindTrack(q('input[type=file]'), el, {
     status: d.status,
     reset() {
+      d.unsync();
+      if (other(d).synced) other(d).unsync('SYNC off: the other deck changed songs.');
       d.A = null;
       buttons.forEach(b => (b.disabled = true));
       q('.orig').textContent = '';
@@ -66,22 +68,55 @@ function makeDeck(name) {
     },
   });
 
+  // d.rate is the tempo the user sees. SYNC may run the audio very slightly off it.
   function setRate(r) {
-    el.playbackRate = r;
+    d.rate = el.playbackRate = r;
     q('.rate').value = ((r - 1) * 100).toFixed(1);
     showRate();
   }
   function showRate() {
-    q('.ratev').textContent = `${((el.playbackRate - 1) * 100).toFixed(1)}%`;
-    if (d.A) q('.bpm').textContent = (d.A.bpm * el.playbackRate).toFixed(1);
+    q('.ratev').textContent = `${((d.rate - 1) * 100).toFixed(1)}%`;
+    if (d.A) q('.bpm').textContent = (d.A.bpm * d.rate).toFixed(1);
   }
-  d.setRate = setRate;
+  function setSynced(on) {
+    d.synced = on;
+    d.error = d.bias = 0;              // smoothed beat error, and the user's nudges on top of it
+    q('[data-a=sync]').setAttribute('aria-pressed', on);
+  }
+  d.unsync = (message = '') => {
+    if (!d.synced) return;
+    setSynced(false);
+    setRate(d.rate);
+    d.status(message);
+  };
+  // Song time this deck is away from the other deck's beat.
+  const beatError = o => phaseShift(o.A.ticks, o.el.currentTime, d.A.ticks, el.currentTime,
+    beatFold(o.A.bpm, o.rate, d.A.bpm, d.rate)) + d.bias;
+  // Jump straight onto the beat. Small errors left after that are closed by follow().
+  d.align = () => {
+    el.currentTime = Math.max(0, el.currentTime + beatError(other(d)));
+    d.error = 0;
+  };
+  d.follow = () => {
+    const o = other(d);
+    if (!d.synced) return;
+    const r = syncRate(o.A.bpm, o.rate, d.A.bpm, RANGE);
+    if (r === null) return d.unsync(`SYNC off: tempos are more than ${RANGE * 100}% apart.`);
+    if (Math.abs(r - d.rate) > 1e-6) setRate(r);
+    if (el.paused || o.el.paused || el.seeking || o.el.seeking) return;
+    d.error += (beatError(o) - d.error) * 0.3;     // single beat markers are a little uneven
+    el.playbackRate = d.rate * driftRate(d.error);
+  };
 
-  q('.rate').addEventListener('input', e => setRate(1 + e.target.value / 100));
-  q('.rate').addEventListener('dblclick', () => setRate(1));
+  q('.rate').addEventListener('input', e => { d.unsync('SYNC off: tempo changed by hand.'); setRate(1 + e.target.value / 100); });
+  q('.rate').addEventListener('dblclick', () => { d.unsync(); setRate(1); });
   q('.vol').addEventListener('input', e => (vol.gain.value = +e.target.value));
   root.querySelectorAll('.eq').forEach(k => k.addEventListener('input', () => (eq[k.dataset.b].gain.value = +k.value)));
 
+  function nudge(s) {
+    if (d.synced) d.bias += s;         // keep the correction, or SYNC would undo it
+    el.currentTime = Math.max(0, el.currentTime + s);
+  }
   const act = {
     async play() {
       await ctx.resume();
@@ -90,20 +125,26 @@ function makeDeck(name) {
     cue() { el.pause(); el.currentTime = d.A.ticks[0] || 0; },
     sync() {
       const o = other(d);
+      if (d.synced) return d.unsync('SYNC off.');
       if (!o.A) return d.status(`Load a song on deck ${o.name} first.`);
-      const r = syncRate(o.A.bpm, o.el.playbackRate, d.A.bpm, RANGE);
+      const r = syncRate(o.A.bpm, o.rate, d.A.bpm, RANGE);
       if (r === null) return d.status(`Tempos too far apart to sync (more than ${RANGE * 100}%).`);
+      o.unsync();                        // two decks chasing each other would never settle
       setRate(r);
-      // Line up the beats too: works whether this deck is playing or paused and waiting.
-      el.currentTime = Math.max(0, el.currentTime + phaseShift(o.A.ticks, o.el.currentTime, d.A.ticks, el.currentTime));
-      d.status(o.el.paused ? `Tempo matched to deck ${o.name}. Play both to line up beats.` : `Synced to deck ${o.name}.`);
+      setSynced(true);
+      d.align();
+      d.status(`Following deck ${o.name}.`);
     },
-    back() { el.currentTime = Math.max(0, el.currentTime - 0.02); },
-    fwd() { el.currentTime += 0.02; },
+    back() { nudge(-0.02); },
+    fwd() { nudge(0.02); },
   };
   buttons.forEach(b => b.addEventListener('click', () => act[b.dataset.a]()));
   el.addEventListener('play', () => (q('[data-a=play]').textContent = 'Pause'));
   el.addEventListener('pause', () => (q('[data-a=play]').textContent = 'Play'));
+  // Starting either deck, or seeking the leading one, needs a fresh jump onto the beat.
+  // Not 'playing': that also fires after every seek, so each jump would cause another.
+  el.addEventListener('play', () => { for (const x of [d, other(d)]) if (x.synced && !x.el.paused && !other(x).el.paused) x.align(); });
+  el.addEventListener('seeked', () => { const o = other(d); if (o.synced && !o.el.paused) o.align(); });
 
   d.draw = () => drawDeck(d, q('canvas'), q('.beat'));
   return d;
@@ -144,4 +185,5 @@ function drawDeck(d, cv, dot) {
   dot.style.background = !d.el.paused && p !== null && p < 0.2 ? `hsl(${HUES[d.name]} 90% 60%)` : '#333';
 }
 
+setInterval(() => decks.forEach(d => d.follow()), 250);
 (function loop() { requestAnimationFrame(loop); decks.forEach(d => d.draw()); })();

@@ -6,7 +6,8 @@
 <title>BeatSync AI · DJ mode</title>
 <link rel="stylesheet" href="style.css">
 <style>
-  main { max-width: 1100px; }
+  header, main, footer { max-width: 1100px; }
+  input[type=range] { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
   .decks { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .deck h2 { margin: 0 0 6px; font-size: 1.1em; display: flex; justify-content: space-between; }
   .deck .bpm { font-size: 2em; font-weight: 700; }
@@ -14,7 +15,7 @@
   .deck canvas { height: 110px; margin: 8px 0; }
   .knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; font-size: .8em; color: #aaa; }
   .knobs label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .knobs input { width: 100%; min-width: 0; padding: 0; }
+  .knobs input { width: 100%; }
   .tempo { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
   .beat { width: 14px; height: 14px; border-radius: 50%; background: #333; display: inline-block; }
   .xf { text-align: center; margin: 18px auto; max-width: 500px; }
@@ -38,7 +39,8 @@
   </div>
   <p class="note">
     Tips: start deck A, load deck B, press SYNC on B, then play B and slide the crossfader over.
-    SYNC lines the beats up once; songs drift apart slowly, so nudge with ◀ ▶ if they flam.
+    SYNC stays on and keeps this deck on the other deck's beat and tempo. Press it again, or move this
+    deck's tempo slider, to turn it off. If the beats still sound doubled, nudge with ◀ ▶.
   </p>
 </main>
 <footer>

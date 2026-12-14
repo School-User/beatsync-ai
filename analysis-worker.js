@@ -1,17 +1,20 @@
 import { EssentiaWASM } from 'https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.es.js';
 import Essentia from 'https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-core.es.js';
+import { markerShift } from './beats.js';
 
 // Each worker handles one track. Terminating it also releases its WASM heap.
 function findBeats(s44, duration) {
   const essentia = new Essentia(EssentiaWASM);
   const vec = essentia.arrayToVector(s44);
   const r = essentia.RhythmExtractor2013(vec, 208, 'multifeature', 40);
-  const ticks = Array.from(essentia.vectorToArray(r.ticks));
+  let ticks = Array.from(essentia.vectorToArray(r.ticks));
   const bpm = r.bpm, confidence = r.confidence;
   vec.delete();
   if (!Number.isFinite(bpm) || bpm <= 0 || ticks.length < 2) {
     throw new Error('No steady beat found. Try a longer clip with a clear rhythm.');
   }
+  const shift = markerShift(s44, 44100, ticks);
+  ticks = ticks.map(t => t + shift).filter(t => t >= 0 && t < duration);
 
   // Per ~23 ms window: loudness (RMS) for the visuals, brightness (zero-crossing rate)
   // so the game can put bright sounds (hi-hats, vocals) and dark ones (kicks, bass) in different lanes.
