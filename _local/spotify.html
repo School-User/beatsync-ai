@@ -11,7 +11,8 @@
 <header>
   <div class="row top">
     <h1>BeatSync <span>AI</span></h1>
-    <a href="http://127.0.0.1:18763/">Back to BeatSync</a>
+    <a id="home" href="http://127.0.0.1:18763/">Back to BeatSync</a>
+    <button id="return" hidden>Pause Spotify and return to decks</button>
   </div>
   <div class="row top">
     <a href="https://open.spotify.com/" target="_blank" rel="noreferrer"><img class="brand" alt="Spotify" src="/spotify.png"></a>
@@ -29,6 +30,7 @@
   <section id="remote" hidden>
     <div class="card">
       <div class="row top"><strong id="device">Active device</strong><button id="refresh">Refresh</button></div>
+      <p class="note">For laptop speakers, choose this computer in <a href="https://open.spotify.com/" target="_blank" rel="noreferrer">Spotify</a> and select Refresh. Check the device above before you press play.</p>
       <div id="now"></div>
       <div id="transport" class="row">
         <button data-action="previous">Previous</button>

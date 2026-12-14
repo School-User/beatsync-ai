@@ -170,3 +170,30 @@ try {
     $('library').click();
   } else disconnected();
 } catch { status('Start the local demo server and reload this page.'); }
+
+// This window controls Spotify exclusively. Only a return signal crosses
+// origins, even when there is a playlist open in the remote.
+if (location.hash === '#dj' && window.opener) {
+  const back = $('return');
+  $('home').hidden = true;
+  back.hidden = false;
+  back.onclick = async () => {
+    if (busy || back.disabled) return;
+    back.disabled = true;
+    try {
+      if (!$('remote').hidden) {
+        busy = true;
+        latest++;
+        clearTimeout(poll);
+        const now = await api({ action: 'now' });
+        if (now.playing) await api({ action: 'pause' });
+      }
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage('return-to-decks', 'http://127.0.0.1:18763');
+        window.opener.focus();
+        window.close();
+      } else location.assign('http://127.0.0.1:18763/dj.html');
+    } catch (err) { failedPlayback(err); }
+    finally { busy = false; back.disabled = false; }
+  };
+}

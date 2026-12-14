@@ -29,3 +29,13 @@ The API does not expose a general HTTP proxy, credential endpoint or directory l
 
 Run `python3 -B -m unittest discover -s test -p test_demo.py` for offline tests with fake credentials.
 The white Spotify logo comes from [Spotify’s official brand assets](https://developer.spotify.com/documentation/design).
+
+## Spotify on the local DJ screen
+
+Open [DJ mode](http://127.0.0.1:18763/dj.html) and select **Use Spotify**.
+This pauses both file decks and opens the separate Spotify Connect controls.
+Keep the DJ tab open to preserve the loaded tracks, cue positions and EQ.
+In the Spotify app select the laptop as the playback device, and select the
+speaker in the laptop's sound settings. Verify the active device in the remote.
+**Pause Spotify and return to decks** switches back without starting local playback.
+Spotify streams stay in the Spotify app. EQ, beat sync and crossfading apply to files only.
