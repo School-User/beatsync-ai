@@ -9,6 +9,7 @@ const $ = id => document.getElementById(id);
 const audio = $('audio');
 const spatial = createSpatial(audio);
 let surround, copy = null;             // copy: server id of the loaded song, if it came from Music
+// The 3D sound arrives a little late, so the lights and game wait for it.
 const clock = {
   get currentTime() { return Math.max(0, audio.currentTime - (audio.ended ? 0 : spatial.delay())); },
   get paused() { return audio.paused; },
@@ -113,14 +114,12 @@ if (location.origin === 'http://127.0.0.1:18763') {
   chooser.innerHTML = `<div class="row" style="justify-content:space-between;margin:0 0 8px"><strong>Choose from Spotify</strong><button>Close</button></div>
     <iframe title="Spotify songs"></iframe>`;
   $('choose').append(choose);
-  const head = document.createElement('button');
-  head.className = 'spotify-pick';
+  const head = $('face');                // here it can also use the headphone sensor
   head.textContent = 'Head tracking';
-  head.setAttribute('aria-pressed', 'false');
+  head.parentElement.querySelector('.note').textContent = 'Use headphones. The song stays at the screen and the lights follow where you look. Webcam video stays on this computer.';
   const tools = document.createElement('div');
-  tools.className = 'row head-tools';
-  tools.append(head);
-  $('choose').append(tools);
+  tools.className = 'row';
+  head.parentElement.append(tools);
   const live = document.createElement('button');
   live.textContent = 'Spotify surround';
   live.setAttribute('aria-pressed', 'false');
@@ -168,4 +167,6 @@ if (location.origin === 'http://127.0.0.1:18763') {
       if (request === mine) $('status').textContent = 'Could not open that song. Choose it again.';
     }
   });
+} else {
+  bindHead($('face'), spatial, stage.look, { sensor: false });
 }

@@ -21,7 +21,7 @@ import spotify_surround
 import surround
 
 ROOT = Path(__file__).resolve().parent
-SETTINGS = Path.home() / '.config/spotifast/settings.json'
+ENV = ROOT / '.env'
 HOST = '127.0.0.1'
 SITE = f'http://{HOST}:18763'
 REMOTE = f'http://{HOST}:18764'
@@ -41,12 +41,12 @@ class Problem(Exception):
 
 def client_id():
     try:
-        value = json.loads(SETTINGS.read_text())['web_client_id'].strip()
-        if re.fullmatch('[a-fA-F0-9]{32}', value):
-            return value
-    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+        found = re.search(r'''^SPOTIFY_CLIENT_ID=(["']?)([a-fA-F0-9]{32})\1\s*$''', ENV.read_text(), re.M)
+        if found:
+            return found[2]
+    except (OSError, ValueError):
         pass
-    raise Problem(503, 'Set a Web API client ID in Spotifast settings, then try again.')
+    raise Problem(503, 'Add SPOTIFY_CLIENT_ID to the .env file, then try again.')
 
 
 def spotify(host, path, method='GET', token=None, body=None):

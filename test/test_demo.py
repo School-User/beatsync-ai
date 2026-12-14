@@ -14,6 +14,20 @@ from urllib.parse import urlsplit, parse_qs
 import demo
 
 
+class EnvFile(unittest.TestCase):
+    def test_client_id(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(demo, 'ENV', Path(folder) / '.env'):
+            good = 'ab' * 16
+            for text in [f'SPOTIFY_CLIENT_ID={good}\n', f'# note\nOTHER=1\nSPOTIFY_CLIENT_ID="{good}"']:
+                demo.ENV.write_text(text)
+                self.assertEqual(demo.client_id(), good)
+            for text in ['', 'SPOTIFY_CLIENT_ID=\n', f'SPOTIFY_CLIENT_ID={good}ab', f'#SPOTIFY_CLIENT_ID={good}']:
+                demo.ENV.write_text(text)
+                self.assertRaises(demo.Problem, demo.client_id)
+            demo.ENV.unlink()
+            self.assertRaises(demo.Problem, demo.client_id)
+
+
 class PrivateRemote(unittest.TestCase):
     def setUp(self):
         self.client = 'ab' * 16
@@ -86,8 +100,10 @@ class PrivateRemote(unittest.TestCase):
     def test_boundary(self):
         for path in ['/', '/spotify.js', '/spotify.css', '/status']:
             self.assertEqual(self.request(path)[0], 200)
-        for path in ['/../.config/spotifast/settings.json', '/.git/config', '/demo.py', '/PROJECT_LOG.md']:
+        for path in ['/../.config/spotifast/settings.json', '/.git/config', '/demo.py', '/PROJECT_LOG.md', '/.env', '/%2eenv']:
             self.assertEqual(self.request(path)[0], 404)
+            with patch.object(demo, 'SITE', self.server.origin), patch.object(demo, 'REMOTE', 'http://other'):
+                self.assertEqual(self.request(path)[0], 404)
         self.assertEqual(self.request('/', host='other.test')[0], 403)
         self.assertEqual(self.request('/connect', {}, origin='https://other.test')[0], 403)
         self.assertEqual(self.request('/login?code=test&state=invalid')[1], '/?error=state')

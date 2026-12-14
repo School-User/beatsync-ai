@@ -200,6 +200,80 @@ function drawDeck(d, cv, dot) {
 setInterval(() => decks.forEach(d => d.follow()), 250);
 (function loop() { requestAnimationFrame(loop); decks.forEach(d => d.draw()); })();
 
+// ---- two original loops to try without any files ----
+const demo = document.createElement('button');
+demo.textContent = 'Preparing loops…';
+demo.disabled = true;
+const guide = document.createElement('span');
+guide.className = 'note';
+guide.textContent = 'No songs handy? Try two original loops at 120 and 128 BPM.';
+const pair = [];
+const synth = new Worker(new URL('./demo-track.js', import.meta.url), {type: 'module'});
+synth.onmessage = ({data}) => {
+  pair.push(data);
+  if (pair.length < 2) return;
+  synth.terminate();
+  demo.disabled = false;
+  demo.textContent = 'Load demo decks';
+};
+synth.onerror = () => {
+  synth.terminate();
+  demo.textContent = 'Loops unavailable';
+};
+for (const deck of decks) synth.postMessage(deck.name);
+const playBoth = document.createElement('button');
+playBoth.hidden = true;
+playBoth.textContent = 'Play both';
+function updatePair() {
+  playBoth.hidden = !decks.every(d => d.el.loop);
+  playBoth.textContent = decks.some(d => !d.el.paused) ? 'Pause both' : 'Play both';
+}
+for (const deck of decks) {
+  deck.el.addEventListener('play', updatePair);
+  deck.el.addEventListener('pause', updatePair);
+  deck.root.querySelector('input[type=file]').addEventListener('change', () => {
+    updatePair();
+    if (playBoth.hidden) guide.textContent = 'Load a song on each deck to mix your files.';
+  });
+}
+demo.onclick = () => {
+  if (decks.some(d => d.root.querySelector('input[type=file]').files.length || d.root.querySelector('.dtitle')?.textContent) &&
+      !confirm('Replace your loaded songs with the demo loops?')) return;
+  decks.forEach((deck, i) => {
+    const {file, score} = pair[i];
+    deck.root.querySelector('input[type=file]').value = '';
+    deck.title?.('');                    // set by the local Spotify picker
+    deck.load(file, {preset: score});
+    deck.el.loop = true;
+    deck.root.querySelector('.orig').textContent = file.name.slice(0, -4) + ' · ' + score.bpm + ' BPM';
+    for (const knob of deck.root.querySelectorAll('.knobs input')) {
+      knob.value = knob.defaultValue;
+      knob.dispatchEvent(new Event('input'));
+    }
+  });
+  xfInput.value = 0.25;
+  setXf();
+  updatePair();
+  guide.textContent = 'Play both, press SYNC on B, then slide the crossfader from A to B. Try turning down Low on B.';
+};
+playBoth.onclick = async () => {
+  if (decks.some(d => !d.el.paused)) {
+    decks.forEach(d => d.el.pause());
+    return;
+  }
+  try {
+    await ctx.resume();
+    if (!playBoth.hidden && !document.querySelector('main').hidden) await Promise.all(decks.map(d => d.el.play()));
+  } catch {
+    decks.forEach(d => d.el.pause());
+    guide.textContent = 'Playback interrupted. Try Play both again.';
+  }
+};
+const starter = document.createElement('div');
+starter.className = 'row';
+starter.append(demo, playBoth, guide);
+document.querySelector('main').prepend(starter);
+
 // The private launcher supplies Spotify controls on their own origin. No Spotify
 // credentials or audio enter the mixer. Choosing a song there for a deck sends back
 // its title and the id of the user's own copy, which the launcher serves from Music.
@@ -223,76 +297,6 @@ if (location.origin === 'http://127.0.0.1:18763') {
     const select = document.createElement('button');
     select.textContent = 'Use Spotify';
     select.style.cssText = 'background:#f0c;color:#100815;cursor:pointer;font-weight:700';
-    const picker = document.createElement('div');
-    picker.className = 'row';
-    const demo = document.createElement('button');
-    demo.textContent = 'Preparing loops…';
-    demo.disabled = true;
-    const guide = document.createElement('span');
-    guide.className = 'note';
-    guide.textContent = 'Play Spotify requests or try two original loops at 120 and 128 BPM.';
-    const pair = [];
-    const synth = new Worker(new URL('./demo-track.js', import.meta.url), {type: 'module'});
-    synth.onmessage = ({data}) => {
-      pair.push(data);
-      if (pair.length < 2) return;
-      synth.terminate();
-      demo.disabled = false;
-      demo.textContent = 'Load demo decks';
-    };
-    synth.onerror = () => {
-      synth.terminate();
-      demo.textContent = 'Loops unavailable';
-    };
-    for (const deck of decks) synth.postMessage(deck.name);
-    const playBoth = document.createElement('button');
-    playBoth.hidden = true;
-    playBoth.textContent = 'Play both';
-    function updatePair() {
-      playBoth.hidden = !decks.every(d => d.el.loop);
-      playBoth.textContent = decks.some(d => !d.el.paused) ? 'Pause both' : 'Play both';
-    }
-    for (const deck of decks) {
-      deck.el.addEventListener('play', updatePair);
-      deck.el.addEventListener('pause', updatePair);
-      deck.root.querySelector('input[type=file]').addEventListener('change', () => {
-        updatePair();
-        if (playBoth.hidden) guide.textContent = 'Load a song on each deck to mix your files.';
-      });
-    }
-    demo.onclick = () => {
-      if (decks.some(d => d.root.querySelector('input[type=file]').files.length || d.root.querySelector('.dtitle').textContent) &&
-          !confirm('Replace your loaded songs with the demo loops?')) return;
-      decks.forEach((deck, i) => {
-        const {file, score} = pair[i];
-        deck.root.querySelector('input[type=file]').value = '';
-        deck.title('');
-        deck.load(file, {preset: score});
-        deck.el.loop = true;
-        deck.root.querySelector('.orig').textContent = file.name.slice(0, -4) + ' · ' + score.bpm + ' BPM';
-        for (const knob of deck.root.querySelectorAll('.knobs input')) {
-          knob.value = knob.defaultValue;
-          knob.dispatchEvent(new Event('input'));
-        }
-      });
-      xfInput.value = 0.25;
-      setXf();
-      updatePair();
-      guide.textContent = 'Play both, press SYNC on B, then slide the crossfader from A to B. Try turning down Low on B.';
-    };
-    playBoth.onclick = async () => {
-      if (decks.some(d => !d.el.paused)) {
-        decks.forEach(d => d.el.pause());
-        return;
-      }
-      try {
-        await ctx.resume();
-        if (!main.hidden && !playBoth.hidden) await Promise.all(decks.map(d => d.el.play()));
-      } catch {
-        decks.forEach(d => d.el.pause());
-        guide.textContent = 'Playback interrupted. Try Play both again.';
-      }
-    };
     // ---- choose a deck's song from Spotify ----
     const chooser = document.createElement('dialog');
     chooser.className = 'chooser';
@@ -343,8 +347,7 @@ if (location.origin === 'http://127.0.0.1:18763') {
       const deck = decks.find(d => d.name === data?.deck);
       if (deck && typeof data.load === 'string' && typeof data.title === 'string') loadCopy(deck, data.load, data.title);
     });
-    picker.append(select, demo, playBoth, guide);
-    main.prepend(picker);
+    starter.prepend(select);
     let remote;
     function restore() {
       main.hidden = intro.hidden = false;

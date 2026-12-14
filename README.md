@@ -10,7 +10,9 @@ Intro to AI final project. Pick a song and the page:
 
 **DJ mode** (`dj.html`): two decks with tempo (±16%, key lock), 3-band EQ, volume, an equal-power
 crossfader, scrolling waveforms with the AI's beat markers, and SYNC, which matches deck tempos
-(handling half/double-tempo readings) and lines up the beats once.
+(handling half/double-tempo readings) and keeps the beats aligned during playback.
+Press SYNC again or adjust the following deck’s tempo to stop syncing.
+No songs handy? **Load demo decks** puts two original loops on the decks, at 120 and 128 BPM.
 
 **Start playing when the tempo appears.** Beat tracking runs in a Web Worker. The five mood
 models run next, so the light show and game can start while the colors are still being calculated.
@@ -78,14 +80,23 @@ estimates the tempo from how often they repeat. This is simple signal processing
 beat tracker and mood models used for song files. Very fast songs may show half their tempo.
 Sound is measured on the device and dropped. Nothing is recorded or uploaded.
 
+## Face tracking and 3D sound
+
+On the main page, **Face tracking + 3D sound** uses the webcam and works best with headphones. MediaPipe Face
+Landmarker, a neural network, finds where your face points and where you sit. The song then plays through virtual
+speakers that stay in place when you turn, lean or move, and the light show follows your gaze. It also estimates
+your head width, using your iris as a ruler, to fit the difference between your ears.
+
+The video is processed in the browser and never saved or sent. The library loads from jsDelivr when you start it.
+
 ## Run locally
 
 For the **private Spotify remote**, run `python3 demo.py` and open [the local demo](http://127.0.0.1:18763/).
-See [setup and disconnect instructions](_local/README.md). The remote uses Spotifast’s existing client ID
-and Spotify Connect. For the static app alone, use the server below.
+See [setup and disconnect instructions](_local/README.md). The remote uses Spotify Connect and the
+client ID in your own `.env` file, which Git ignores. For the static app alone, use the server below.
 
 ```sh
-python3 -m http.server 8000   # then open http://localhost:8000
+python3 -m http.server 8000 --bind 127.0.0.1   # then open http://localhost:8000
 ```
 
 Use a browser that supports module workers. Serve the files over HTTP so the browser can load
@@ -135,6 +146,7 @@ Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube l
 - `live.html`, `live.js`, `live-beat.js`: microphone light show
 - `game.js`: rhythm game (chart builder + highway)
 - `dj.html`, `dj.js`: DJ mode
+- `head.js`, `face.js`, `spatial.js`: webcam face tracking and 3D sound
 - `beats.js`: shared beat math (phase, sync)
 - `style.css`: shared styles
 - `track.js` loads files and manages cancellation for each player
@@ -147,10 +159,11 @@ Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube l
 - [Essentia.js](https://mtg.github.io/essentia.js/) 0.1.3 (AGPL-3.0), loaded from jsDelivr. This repo is public, which covers AGPL's source requirement.
 - Models in `models/` by the Music Technology Group, Universitat Pompeu Fabra, unmodified, non-commercial use (license in `models/LICENSE.txt`).
 - [TensorFlow.js](https://www.tensorflow.org/js) 3.21 (Apache-2.0).
-- Face Landmarker model in `models/face_landmarker/` and [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.4.0 by Google (Apache-2.0). Local demo only.
+- [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.4.0 and the Face Landmarker model in `models/face_landmarker/`, by Google (Apache-2.0).
+- Head movement prediction and recentering follow the method in [Android's head tracking](https://android.googlesource.com/platform/frameworks/av/+/refs/heads/main/media/libheadtracking/) (Apache-2.0).
 - [Demucs](https://github.com/adefossez/demucs) (MIT), installed separately, splits songs for the local surround mode.
 - The way to wake the Sony head sensor comes from [sony-head-tracker](https://github.com/NicholasSlattery/sony-head-tracker) (MIT).
 
 ## Not done yet
 
-- DJ SYNC follows the detected beats, so a song with wrong beat markers still needs the nudge buttons.
+- DJ SYNC follows the detected beats. Use the nudge buttons if the markers are off.

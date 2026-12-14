@@ -161,7 +161,8 @@ export class Fusion {
 }
 
 // Adds the head tracking controls.
-export function bindHead(button, spatial, onLook) {
+// With sensor off, only the webcam is used. The headphone sensor needs a local server.
+export function bindHead(button, spatial, onLook, { sensor = true } = {}) {
   const box = document.createElement('div');
   box.className = 'row';
   box.hidden = true;
@@ -170,6 +171,7 @@ export function bindHead(button, spatial, onLook) {
     <button type="button" aria-pressed="false">Use webcam</button><span class="note" role="status"></span>`;
   button.after(box);
   const [recenter, reverse, webcam, note] = box.querySelectorAll('button, input, .note');
+  if (!sensor) reverse.parentElement.hidden = webcam.hidden = true;
   const key = 'beatsync:head-reverse';
   try { reverse.checked = localStorage.getItem(key) === '1'; } catch {}
   let source, center, smooth, camera, message = '', faceNote = '';
@@ -231,6 +233,10 @@ export function bindHead(button, spatial, onLook) {
         : err.name === 'NotFoundError' || err.name === 'NotReadableError' ? 'No free webcam found.'
         : 'Face tracking could not load. Check your connection.';
       show();
+      if (!sensor) {                      // nothing else can track, so switch off but keep the reason on screen
+        button.setAttribute('aria-pressed', false);
+        spatial.set('head', false);
+      }
     }
   }
   function set(on) {
@@ -244,6 +250,10 @@ export function bindHead(button, spatial, onLook) {
     spatial.set('head', on);
     aim({ right: 0, up: 0 });
     if (!on) return;
+    if (!sensor) {
+      message = '';
+      return setWebcam(true);
+    }
     message = 'Looking for headphones…';
     show();
     source = new EventSource('head');

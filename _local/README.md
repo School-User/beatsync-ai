@@ -1,12 +1,20 @@
 # Private Spotify remote
 
-From the project folder run `python3 demo.py`. No packages or credential files need to be added to the project.
+From the project folder run `python3 demo.py`. It needs a `.env` file in that folder with your Spotify
+Web API client ID, the 32 characters from your app's [dashboard](https://developer.spotify.com/dashboard) page:
+
+```
+SPOTIFY_CLIENT_ID=your-client-id
+```
+
+Git ignores `.env`, so it stays on your computer. Sign-in uses PKCE, so never add a client secret.
+
 Open [BeatSync](http://127.0.0.1:18763/) and choose **Spotify**, or go directly to the
 [private remote](http://127.0.0.1:18764/). Both ports bind to this computer only.
 A static server or GitHub Pages cannot run this remote.
 
 1. Select **Connect Spotify**. The local server reads the Web API client ID from
-   `~/.config/spotifast/settings.json` and starts [Spotify sign-in with PKCE](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow).
+   `.env` and starts [Spotify sign-in with PKCE](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow).
    The OAuth request includes the client ID, so keep the sign-in URL out of screenshots and screen sharing.
    Never paste a secret, access token or callback URL into the app.
 2. Sign in through Spotify. Use an account authorized for the existing Spotifast registration.
