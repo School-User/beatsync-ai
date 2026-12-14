@@ -58,6 +58,14 @@ through the DJ decks. See [YouTube’s developer policies](https://developers.go
 Spotify playback is excluded because its [developer policy](https://developer.spotify.com/policy)
 restricts games, visual synchronization, audio analysis and mixing.
 
+## Live lights
+
+[Live lights](live.html) uses the microphone, so the light show can follow any music playing in the room.
+Select **Start listening** and allow the microphone. It finds beats from sudden jumps in loudness and
+estimates the tempo from how often they repeat. This is simple signal processing, separate from the
+beat tracker and mood models used for song files. Very fast songs may show half their tempo.
+Sound is measured on the device and dropped. Nothing is recorded or uploaded.
+
 ## Run locally
 
 ```sh
@@ -107,6 +115,7 @@ Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube l
 - `beat-map.js` calculates beat times across tempo changes
 - `charts.js` validates, saves and shares manual timing
 - `calibrate.js` estimates device delay from taps
+- `live.html`, `live.js`, `live-beat.js`: microphone light show
 - `game.js`: rhythm game (chart builder + highway)
 - `dj.html`, `dj.js`: DJ mode
 - `beats.js`: shared beat math (phase, sync)
@@ -124,5 +133,4 @@ Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube l
 
 ## Not done yet
 
-- Microphone input (live beat tracking is a different problem).
 - DJ SYNC follows the detected beats. Use the nudge buttons if the markers are off.

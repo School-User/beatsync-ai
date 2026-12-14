@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeatSync AI · Live lights</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  #listen { background: #f0c; color: #090610; font-weight: 700; padding: 12px 22px; }
+  #listen[aria-pressed=true] { background: #1a1a26; color: #eee; }
+  #status { color: #fc6; min-height: 1.4em; }
+  #bpm { font-variant-numeric: tabular-nums; font-weight: 700; }
+  #stage:fullscreen canvas { width: 100vw; height: 100vh; margin: 0; border-radius: 0; }
+  button { cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BeatSync <span>AI</span></h1>
+  <nav class="row"><a href="./">Light show &amp; game</a> <a href="live.html" aria-current="page">Live lights</a> <a href="dj.html">DJ mode</a> <a href="youtube.html">YouTube Music</a></nav>
+  <p class="sub">Play music in the room. The lights follow whatever your microphone hears.</p>
+</header>
+<main>
+  <div class="row">
+    <button id="listen" aria-pressed="false">Start listening</button>
+    <button id="full" hidden>Full screen</button>
+    <span id="bpm"></span>
+  </div>
+  <div id="status" role="status"></div>
+  <div id="stage"><canvas id="cv" width="900" height="480" hidden></canvas></div>
+  <p class="note">The lights pulse with the beat. The tempo is a live estimate and needs a few seconds of steady music.
+    For the full beat tracker and mood AI, load a song file on the main page.</p>
+</main>
+<footer>Sound is measured on this device and then dropped. Nothing is recorded or uploaded.</footer>
+<script type="module" src="live.js"></script>
+</body>
+</html>
