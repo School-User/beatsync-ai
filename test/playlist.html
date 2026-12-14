@@ -10,7 +10,7 @@ const out = document.getElementById('out');
 const a = 'aaaaaaaaaaa', b = 'bbbbbbbbbbb';
 const state = { PLAYING: 1, PAUSED: 2, CUED: 5, ENDED: 0 };
 const data = new Map();
-let player;
+let player, duration = 120;
 const $ = id => frame.contentDocument.getElementById(id);
 const waitFrame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 function check(ok, message) { if (!ok) throw new Error(message); }
@@ -30,7 +30,7 @@ class FakePlayer {
     this.events.onStateChange({ target: this, data: this.state });
   }
   getVideoUrl() { return 'https://www.youtube.com/watch?v=' + this.id; }
-  getDuration() { return 120; }
+  getDuration() { return duration; }
   getPlaybackRate() { return 1; }
   getCurrentTime() { return this.time; }
   getPlayerState() { return this.state; }
@@ -107,6 +107,23 @@ try {
   player.play(a);
   await waitFrame();
   check($('tempo').value === '150', 'Shared chart was not saved');
+  // Selecting a recording while the player is cued takes precedence
+  // over the chart that would normally be restored when playback starts.
+  duration = 0;
+  player.play(b);
+  await waitFrame();
+  let rejectRead;
+  const read = new Promise((_, reject) => { rejectRead = reject; });
+  Object.defineProperty($('reference'), 'files', {value: [{arrayBuffer: () => read}]});
+  $('reference').dispatchEvent(new Event('change'));
+  duration = 120;
+  await waitFrame();
+  check($('cv').hidden && $('analysis').textContent.includes('Decoding'), 'Restore cancelled the selected file');
+  rejectRead(new Error('bad recording'));
+  await waitFrame();
+  check($('tempo').value === '100' && $('analysis').textContent.includes('bad recording'), 'Lost saved fallback or file error');
+  player.play(a);
+  await waitFrame();
   $('game').click();
   const round = frame.contentDocument.querySelector('.round');
   const pads = frame.contentDocument.querySelector('.lane-pads');
@@ -121,10 +138,29 @@ try {
   round.querySelector('button').click();
   await waitFrame();
   check(player.time === 0 && round.hidden && !pads.hidden, 'Replay did not reset the game');
+  // The chart starts at 0 with 150 BPM. A two-second offset at either
+  // end removes five unreachable beats, but the full run still qualifies.
+  for (const offset of [2000, -2000]) {
+    $('offset').value = offset;
+    $('offset').dispatchEvent(new Event('change'));
+    check($('hint').textContent.startsWith('295 notes'), 'Wrong note count after offset');
+    if (offset < 0) pads.children[3].click(); // sixth note at t=2, lane 3
+    player.end();
+    await waitFrame();
+    check(!$('hint').textContent.includes('Practice'), 'Offset marked a full round as practice');
+    if (offset < 0) check($('hint').textContent.includes('personal best'), 'Complete score was not saved');
+    round.querySelector('button').click();
+    await waitFrame();
+  }
+  player.time = 25;
+  await waitFrame();
+  player.end();
+  await waitFrame();
+  check($('hint').textContent.includes('Practice'), 'Actual seek qualified for a full score');
   $('forget').click();
   check($('cv').hidden, 'Forgotten chart is still active');
   player.events.onError({ data: 5 });
   check($('tools').hidden && $('message').querySelector('a')?.hash === '#demo', 'Missing playback fallback');
-  out.textContent = 'PASS · playlist recall, seek, realign, stale events, sharing, game replay, removal and playback errors';
+  out.textContent = 'PASS · playlist recall, file fallback, seek, realign, stale events, sharing, offsets, scores, replay, removal and playback errors';
 } catch (err) { out.textContent = 'FAIL\n' + err.stack; }
 </script>

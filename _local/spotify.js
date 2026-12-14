@@ -4,6 +4,11 @@ const status = text => { playbackError = null; $('status').textContent = text; }
 let view, poll, latest = 0, busy = false;
 const picks = [];
 let presenting = false, activeId;
+// The DJ page (#deck-A, #deck-B) and the light show page (#deck-S) frame this remote to choose a song.
+const decks = 'http://127.0.0.1:18763';
+const picking = location.hash.startsWith('#deck-') && window.parent !== window;
+let started = false;                     // this frame started Spotify, so a deck may pause it
+const tellDecks = message => window.parent.postMessage(message, decks);
 
 function setPresentation(on) {
   presenting = on;
@@ -15,6 +20,19 @@ function setPresentation(on) {
     window.scrollTo(0, 0);
     document.documentElement.requestFullscreen?.().catch(() => {});
   } else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+const PICKS = 'beatsync:picks';
+function savePicks() {
+  try { localStorage.setItem(PICKS, JSON.stringify(picks)); } catch {}   // storage can be full or blocked
+}
+function restorePicks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PICKS));
+    picks.splice(0, 6, ...saved.filter(t => /^[A-Za-z0-9]{22}$/.test(t?.id) &&
+      typeof t.name === 'string' && typeof t.artist === 'string').slice(0, 6));
+  } catch {}
+  drawPicks();
 }
 
 function drawPicks() {
@@ -34,7 +52,7 @@ function drawPicks() {
     const artist = document.createElement('small');
     artist.textContent = item.artist + (item.explicit ? ' · Explicit' : '');
     play.append(key, name, artist);
-    const remove = button('Remove', () => { picks.splice(index, 1); drawPicks(); });
+    const remove = button('Remove', () => { picks.splice(index, 1); savePicks(); drawPicks(); });
     remove.className = 'setup';
     remove.setAttribute('aria-label', 'Remove ' + item.name);
     const link = document.createElement('a');
@@ -50,7 +68,8 @@ function drawPicks() {
 function pick(item) {
   if (picks.some(t => t.id === item.id)) return status('That song is already in your picks.');
   if (picks.length >= 6) return status('Remove a pick to make room for another song.');
-  picks.push(item);
+  picks.push({ id: item.id, name: item.name, artist: item.artist, explicit: item.explicit });
+  savePicks();
   drawPicks();
   status('Added ' + item.name + ' to slot ' + picks.length + '.');
 }
@@ -112,11 +131,13 @@ function row(item, kind, current = false) {
   const link = document.createElement('a');
   link.target = '_blank';
   link.rel = 'noreferrer';
-  link.href = 'https://open.spotify.com/' + kind + '/' + encodeURIComponent(item.id);
+  if (item.id) link.href = 'https://open.spotify.com/' + kind + '/' + encodeURIComponent(item.id);
   link.textContent = item.name;
   label.append(link);
   if (kind === 'playlist') {
-    entry.append(label, button('Play', () => control('play', item.id, 'playlist')), button('Browse', () => browse({ action: 'items', id: item.id }, item.name)));
+    entry.append(label);
+    if (!picking) entry.append(button('Play', () => control('play', item.id, 'playlist')));
+    entry.append(button('Browse', () => browse({ action: 'items', id: item.id }, item.name)));
     return entry;
   }
   if (item.art?.startsWith('https://i.scdn.co/')) {
@@ -133,6 +154,23 @@ function row(item, kind, current = false) {
   artist.textContent = item.artist + (item.explicit ? ' · Explicit' : '');
   label.append(artist);
   entry.append(label);
+  if (picking) {
+    const note = document.createElement('small');
+    note.textContent = !item.copy ? 'Not in your Music folder' : item.exact ? 'Ready to use' : 'Your copy is a different length';
+    if (item.copy) note.className = 'ready';
+    label.append(note);
+    const load = item.copy
+      ? button('Load', () => tellDecks({ load: item.copy, deck: location.hash.slice(-1), title: [item.name, item.artist].filter(Boolean).join(' · ') }))
+      : button('Play in Spotify', async () => {
+        tellDecks('pause-decks');
+        started = true;
+        if (await control('play', item.id)) status('Playing in the Spotify app. BeatSync needs your own copy to use it here.');
+      });
+    if (item.copy) load.classList.add('primary');
+    load.setAttribute('aria-label', load.textContent + ': ' + item.name);
+    entry.append(load);
+    return entry;
+  }
   const add = button('+ Pick', () => pick(item));
   add.className = 'setup';
   add.setAttribute('aria-label', 'Pick ' + item.name);
@@ -165,7 +203,7 @@ async function browse(args, title, offset = 0) {
 
 function scheduleRefresh(ms) {
   clearTimeout(poll);
-  if (!document.hidden && !$('remote').hidden) poll = setTimeout(refresh, ms);
+  if (!picking && !document.hidden && !$('remote').hidden) poll = setTimeout(refresh, ms);
 }
 
 function failedPlayback(err) {
@@ -178,7 +216,7 @@ function failedPlayback(err) {
 
 async function refresh() {
   clearTimeout(poll);
-  if (busy || document.hidden || $('remote').hidden) return;
+  if (picking || busy || document.hidden || $('remote').hidden) return;
   const id = ++latest;
   try {
     const now = await api({ action: 'now' });
@@ -206,6 +244,7 @@ async function control(action, id, kind) {
   try {
     await api({ action, id, kind });
     scheduleRefresh(800);
+    return true;
   } catch (err) { failedPlayback(err); }
   finally { busy = false; }
 }
@@ -224,6 +263,8 @@ $('search').onsubmit = e => {
   if (q) browse({ action: 'search', q }, 'Search results');
 };
 $('more').onclick = () => browse(view.args, view.title, view.offset + (view.args.action === 'search' ? 10 : 20));
+// Songs in the Music folder. Words typed in the search box narrow the list.
+$('mine').onclick = () => browse({ action: 'mine', q: $('query').value.trim() }, 'Songs I can use');
 $('library').onclick = () => browse({ action: 'playlists' }, 'My playlists');
 $('transport').onclick = e => { if (e.target.dataset.action) control(e.target.dataset.action); };
 $('refresh').onclick = refresh;
@@ -242,10 +283,34 @@ try {
   status(errors[error] || '');
   if (connected) {
     $('remote').hidden = $('logout').hidden = false;
+    restorePicks();
     refresh();
-    $('library').click();
+    $(picking ? 'mine' : 'library').click();
   } else disconnected();
 } catch { status('Start the local demo server and reload this page.'); }
+
+$('logout').addEventListener?.('submit', () => { try { localStorage.removeItem(PICKS); } catch {} });
+
+if (picking) {
+  document.body.classList.add('picking');
+  $('mine').hidden = false;
+  // Spotify refuses to sign in inside a frame. Use a tab, then carry on here.
+  $('connect').target = '_blank';
+  $('connect').addEventListener('submit', () => {
+    status('Finish signing in on the new tab, then come back here.');
+    const wait = setInterval(async () => {
+      const { connected } = await (await fetch('/status')).json().catch(() => ({}));
+      if (!connected) return;
+      clearInterval(wait);
+      location.reload();
+    }, 2000);
+  });
+  window.addEventListener('message', async e => {
+    if (e.origin !== decks || e.source !== window.parent || e.data !== 'pause-spotify' || !started) return;
+    started = false;
+    if (await control('pause')) status('');
+  });
+}
 
 // This window controls Spotify exclusively. Only a return signal crosses
 // origins, even when there is a playlist open in the remote.

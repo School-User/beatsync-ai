@@ -200,8 +200,9 @@ function drawDeck(d, cv, dot) {
 setInterval(() => decks.forEach(d => d.follow()), 250);
 (function loop() { requestAnimationFrame(loop); decks.forEach(d => d.draw()); })();
 
-// The private launcher supplies a separate Spotify Connect window. No
-// Spotify credentials, metadata or audio enter the local mixer.
+// The private launcher supplies Spotify controls on their own origin. No Spotify
+// credentials or audio enter the mixer. Choosing a song there for a deck sends back
+// its title and the id of the user's own copy, which the launcher serves from Music.
 if (location.origin === 'http://127.0.0.1:18763') {
   const origin = 'http://127.0.0.1:18764';
   const link = document.querySelector('nav a[href="' + origin + '/"]');
@@ -260,11 +261,12 @@ if (location.origin === 'http://127.0.0.1:18763') {
       });
     }
     demo.onclick = () => {
-      if (decks.some(d => d.root.querySelector('input[type=file]').files.length) &&
+      if (decks.some(d => d.root.querySelector('input[type=file]').files.length || d.root.querySelector('.dtitle').textContent) &&
           !confirm('Replace your loaded songs with the demo loops?')) return;
       decks.forEach((deck, i) => {
         const {file, score} = pair[i];
         deck.root.querySelector('input[type=file]').value = '';
+        deck.title('');
         deck.load(file, {preset: score});
         deck.el.loop = true;
         deck.root.querySelector('.orig').textContent = file.name.slice(0, -4) + ' · ' + score.bpm + ' BPM';
@@ -291,6 +293,56 @@ if (location.origin === 'http://127.0.0.1:18763') {
         guide.textContent = 'Playback interrupted. Try Play both again.';
       }
     };
+    // ---- choose a deck's song from Spotify ----
+    const chooser = document.createElement('dialog');
+    chooser.className = 'chooser';
+    chooser.innerHTML = `<div class="row" style="justify-content:space-between;margin:0 0 8px"><strong></strong><button>Close</button></div>
+      <iframe title="Spotify songs"></iframe>`;
+    document.body.append(chooser);
+    const frame = chooser.querySelector('iframe');
+    chooser.querySelector('button').onclick = () => chooser.close();
+    for (const deck of decks) {
+      const choose = document.createElement('button');
+      choose.textContent = 'Choose from Spotify';
+      choose.setAttribute('aria-label', `Choose a song from Spotify for deck ${deck.name}`);
+      const name = document.createElement('div');
+      name.className = 'dtitle';
+      const input = deck.root.querySelector('input[type=file]');
+      input.after(choose, name);
+      input.addEventListener('change', () => { if (input.files[0]) deck.title(''); });
+      deck.title = text => { deck.request = null; name.textContent = text; };
+      choose.onclick = () => {
+        chooser.querySelector('strong').textContent = `Song for deck ${deck.name}`;
+        const src = `${origin}/#deck-${deck.name}`;
+        if (frame.src !== src) frame.src = src;        // only the #part changes, so the list stays open
+        chooser.showModal();
+      };
+      deck.el.addEventListener('play', () => { if (frame.src) frame.contentWindow.postMessage('pause-spotify', origin); });
+    }
+    async function loadCopy(deck, id, title) {
+      chooser.close();
+      const request = deck.request = {};
+      deck.status('Opening your copy...');
+      try {
+        const res = await fetch('library/' + encodeURIComponent(id));
+        if (!res.ok) throw new Error();
+        const file = new File([await res.blob()], title);
+        if (deck.request !== request) return;          // another song was chosen meanwhile
+        deck.root.querySelector('input[type=file]').value = '';
+        deck.title(title);
+        deck.load(file);
+        updatePair();
+        if (playBoth.hidden) guide.textContent = 'Load a song on each deck, then press SYNC on one of them.';
+      } catch {
+        if (deck.request === request) deck.status('Could not open that song. Choose it again.');
+      }
+    }
+    window.addEventListener('message', ({ origin: from, source, data }) => {
+      if (from !== origin || source !== frame.contentWindow) return;
+      if (data === 'pause-decks') return decks.forEach(d => d.el.pause());
+      const deck = decks.find(d => d.name === data?.deck);
+      if (deck && typeof data.load === 'string' && typeof data.title === 'string') loadCopy(deck, data.load, data.title);
+    });
     picker.append(select, demo, playBoth, guide);
     main.prepend(picker);
     let remote;

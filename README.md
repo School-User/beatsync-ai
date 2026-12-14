@@ -54,8 +54,29 @@ This mode uses the [YouTube IFrame Player API](https://developers.google.com/you
 for playback and timing. It connects to YouTube only after you select **Load player**.
 It does not sign in to your library, extract stream audio, analyze the stream, or route it
 through the DJ decks. See [YouTube’s developer policies](https://developers.google.com/youtube/terms/developer-policies).
-The [Spotify developer policy](https://developer.spotify.com/policy) restricts games, visual
-synchronization, analysis and mixing. The local remote keeps Spotify playback separate.
+
+## Spotify (school demo only)
+
+[Spotify mode](spotify.html) plays a song, album or playlist through Spotify's Web Playback SDK and
+times the light show and game from your taps. It needs Spotify Premium and a Spotify app of your own.
+
+1. Open the page at `http://127.0.0.1:8000/spotify.html` (Spotify does not accept `localhost`).
+2. Add the redirect URI shown on the page to your app in the [Spotify dashboard](https://developer.spotify.com/dashboard).
+3. Paste your client ID and select **Connect Spotify**.
+
+The client ID is saved only in your browser, and sign-in uses PKCE, so there is no client secret.
+Never commit either one. **Disconnect and forget client ID** removes it.
+
+Spotify's [developer policy](https://developer.spotify.com/policy) restricts games and visual
+synchronization. This mode is a temporary class demo, to be removed afterwards.
+
+## Live lights
+
+[Live lights](live.html) uses the microphone, so the light show can follow any music playing in the room.
+Select **Start listening** and allow the microphone. It finds beats from sudden jumps in loudness and
+estimates the tempo from how often they repeat. This is simple signal processing, separate from the
+beat tracker and mood models used for song files. Very fast songs may show half their tempo.
+Sound is measured on the device and dropped. Nothing is recorded or uploaded.
 
 ## Run locally
 
@@ -106,10 +127,12 @@ Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube l
 - `demo-track.js` generates the original demo track and its chart in a worker
 - `stage.js` runs the shared light show and game
 - `youtube.html` and `youtube.js` connect the YouTube player to the stage
+- `spotify.html`, `spotify.js` and `spotify-auth.js` run the Spotify demo and its sign-in
 - `youtube-beats.js` parses links and builds practice charts from user timing
 - `beat-map.js` calculates beat times across tempo changes
 - `charts.js` validates, saves and shares manual timing
 - `calibrate.js` estimates device delay from taps
+- `live.html`, `live.js`, `live-beat.js`: microphone light show
 - `game.js`: rhythm game (chart builder + highway)
 - `dj.html`, `dj.js`: DJ mode
 - `beats.js`: shared beat math (phase, sync)
@@ -124,8 +147,10 @@ Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube l
 - [Essentia.js](https://mtg.github.io/essentia.js/) 0.1.3 (AGPL-3.0), loaded from jsDelivr. This repo is public, which covers AGPL's source requirement.
 - Models in `models/` by the Music Technology Group, Universitat Pompeu Fabra, unmodified, non-commercial use (license in `models/LICENSE.txt`).
 - [TensorFlow.js](https://www.tensorflow.org/js) 3.21 (Apache-2.0).
+- Face Landmarker model in `models/face_landmarker/` and [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.4.0 by Google (Apache-2.0). Local demo only.
+- [Demucs](https://github.com/adefossez/demucs) (MIT), installed separately, splits songs for the local surround mode.
+- The way to wake the Sony head sensor comes from [sony-head-tracker](https://github.com/NicholasSlattery/sony-head-tracker) (MIT).
 
 ## Not done yet
 
-- Microphone input (live beat tracking is a different problem).
-- DJ SYNC aligns once; tracks drift slowly (use the nudge buttons).
+- DJ SYNC follows the detected beats, so a song with wrong beat markers still needs the nudge buttons.

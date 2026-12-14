@@ -95,7 +95,7 @@ export class Game {
       const note = this.notes[this.next++];
       if (note.done) continue;
       if (note.t <= t + EPS) this.judge(note, 'miss', t);
-      else { note.done = 'skip'; this.skipped++; }
+      else note.done = 'outside'; // Duration became known late. Only seeking counts as practice.
     }
   }
 

@@ -24,7 +24,7 @@
   <section class="card welcome" hidden id="welcome">
     <h2>Listen on your Spotify device</h2>
     <p>Find songs, browse your playlists and control playback on the phone or computer where Spotify is playing.</p>
-    <form method="post" action="/connect"><button class="primary">Connect Spotify</button></form>
+    <form method="post" action="/connect" id="connect"><button class="primary">Connect Spotify</button></form>
     <p class="note">Sign in through Spotify using the account authorized for Spotifast. Playback controls require Premium and an active Spotify device.</p>
   </section>
   <section id="remote" hidden>
@@ -52,6 +52,7 @@
       <input type="search" id="query" aria-label="Search Spotify tracks" required maxlength="120" placeholder="Song or artist">
       <button>Search</button>
       <button id="library" type="button">My playlists</button>
+      <button id="mine" type="button" hidden>Songs I can use</button>
     </form>
     <details>
       <summary>Play a Spotify link</summary>

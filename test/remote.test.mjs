@@ -18,7 +18,7 @@ const response = (status, body) => ({ ok: status === 200, status, json: async ()
 const env = {
   window: { addEventListener() {} },
   document: { getElementById, addEventListener() {} },
-  location: { search: '' }, URLSearchParams,
+  location: { search: '', hash: '' }, URLSearchParams,
   setTimeout(fn, ms) { scheduled = { fn, ms }; return scheduled; },
   clearTimeout(timer) { if (timer === scheduled) scheduled = null; },
   async fetch(path, opts) {

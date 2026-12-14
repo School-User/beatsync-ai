@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeatSync AI · Spotify</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .link { display: flex; gap: 8px; margin: 6px 0; }
+  .link input { flex: 1; min-width: 0; }
+  .primary { background: #f0c; color: #090610; font-weight: 700; }
+  .note, footer { color: #b4afc4; line-height: 1.45; }
+  #tempo, #delay { width: 5em; }
+  #tap { touch-action: manipulation; padding: 12px 22px; }
+  #message, #feedback { color: #fc6; }
+  #redirect { overflow-wrap: anywhere; color: #eee; }
+  dialog { border: 1px solid #535164; }
+  dialog::backdrop { background: #000a; }
+  button { cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BeatSync <span>AI</span></h1>
+  <nav class="row"><a href="./">Light show &amp; game</a> <a href="live.html">Live lights</a> <a href="dj.html">DJ mode</a> <a href="youtube.html">YouTube Music</a> <a href="spotify.html" aria-current="page">Spotify</a></nav>
+</header>
+<main>
+  <form id="connect">
+    <div class="card" id="setup">
+      <label for="client">Spotify client ID</label>
+      <div class="link">
+        <input id="client" type="password" required autocomplete="off" spellcheck="false">
+        <button class="primary">Connect Spotify</button>
+      </div>
+      <p class="note">Needs Spotify Premium. Add this redirect URI to your app in the Spotify dashboard first: <code id="redirect"></code></p>
+      <p class="note">The client ID is saved only in this browser. It is not part of this site.</p>
+    </div>
+  </form>
+  <form id="load" hidden>
+    <label for="link">Paste a Spotify song, album or playlist link</label>
+    <div class="link">
+      <input id="link" placeholder="https://open.spotify.com/track/…" required autocomplete="off">
+      <button class="primary">Play</button>
+    </div>
+  </form>
+  <div id="message" role="status"></div>
+  <section class="card" id="tools" hidden>
+    <strong id="track"></strong>
+    <div class="row">
+      <button id="previous">Previous</button>
+      <button id="toggle">Play</button>
+      <button id="next">Next</button>
+    </div>
+    <div class="row">
+      <button class="primary" id="tap">Tap beat</button>
+      <form id="manual" class="row">
+        <label>BPM <input id="tempo" type="number" step="0.1" min="30" max="300" required placeholder="120"></label>
+        <button>Set beat here</button>
+      </form>
+      <span class="row" id="chartActions" hidden>
+        <button id="align">Realign on beat</button>
+        <button id="forget">Forget beat</button>
+      </span>
+    </div>
+    <div class="row">
+      <label>Device delay <input id="delay" type="number" min="-500" max="500" step="1" value="0"> ms</label>
+      <button id="calibrate">Calibrate</button>
+    </div>
+    <div id="feedback" role="status"></div>
+  </section>
+  <div id="stage">
+    <div class="row" id="modes" hidden>
+      <button id="show" aria-pressed="true">Light show</button>
+      <button id="game" aria-pressed="false">Rhythm game</button>
+      <select id="level" hidden aria-label="Difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select>
+      <span class="note" id="hint"></span>
+    </div>
+    <canvas id="cv" width="900" height="420" hidden></canvas>
+  </div>
+  <button id="disconnect" hidden>Disconnect and forget client ID</button>
+</main>
+<footer>Connecting loads Spotify's player and signs you in on Spotify's site. Your sign-in lasts until you close this tab.
+This browser keeps the client ID, your saved beats and your device delay.
+BeatSync is a school project and is not made or endorsed by Spotify.</footer>
+<script type="module" src="spotify.js"></script>
+</body>
+</html>

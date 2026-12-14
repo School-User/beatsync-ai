@@ -6,7 +6,8 @@
 <title>BeatSync AI · DJ mode</title>
 <link rel="stylesheet" href="style.css">
 <style>
-  main { max-width: 1100px; }
+  header, main, footer { max-width: 1100px; }
+  input[type=range] { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
   .decks { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .deck h2 { margin: 0 0 6px; font-size: 1.1em; display: flex; justify-content: space-between; }
   .deck .bpm { font-size: 2em; font-weight: 700; }
@@ -14,11 +15,13 @@
   .deck canvas { height: 110px; margin: 8px 0; }
   .knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; font-size: .8em; color: #aaa; }
   .knobs label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .knobs input { width: 100%; min-width: 0; padding: 0; }
+  .knobs input { width: 100%; }
   .tempo { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
   .beat { width: 14px; height: 14px; border-radius: 50%; background: #333; display: inline-block; }
   .xf { text-align: center; margin: 18px auto; max-width: 500px; }
   .xf input { width: 100%; }
+  .deck input[type=file] { margin: 0 8px 8px 0; }
+  .dtitle { font-weight: 600; margin-top: 8px; overflow-wrap: anywhere; }
   .dstatus { color: #fc6; min-height: 1.3em; font-size: .9em; }
   @media (max-width: 760px) { .decks { grid-template-columns: 1fr; } }
 </style>
@@ -26,7 +29,7 @@
 <body>
 <header>
   <h1>BeatSync <span>AI</span> · DJ</h1>
-  <nav class="row"><a href="./">Light show &amp; game</a> <a href="dj.html" aria-current="page">DJ mode</a> <a href="youtube.html">YouTube Music</a></nav>
+  <nav class="row"><a href="./">Light show &amp; game</a> <a href="live.html">Live lights</a> <a href="dj.html" aria-current="page">DJ mode</a> <a href="youtube.html">YouTube Music</a> <a href="spotify.html">Spotify</a></nav>
   <p class="sub">Load a song on each deck. The AI beat tracker marks every beat so SYNC can match tempos and line up the beats.</p>
 </header>
 <main>
@@ -38,7 +41,8 @@
   </div>
   <p class="note">
     Tips: start deck A, load deck B, press SYNC on B, then play B and slide the crossfader over.
-    SYNC lines the beats up once; songs drift apart slowly, so nudge with ◀ ▶ if they flam.
+    SYNC stays on and keeps this deck on the other deck's beat and tempo. Press it again, or move this
+    deck's tempo slider, to turn it off. If the beats still sound doubled, nudge with ◀ ▶.
   </p>
 </main>
 <footer>

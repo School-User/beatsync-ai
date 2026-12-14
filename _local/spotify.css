@@ -67,3 +67,6 @@ summary { cursor: pointer; color: #f9c; }
   .presenting #transport { margin-bottom: 0; }
   .presenting #status:empty { margin: 0; }
 }
+.item .ready { color: #66efac; }
+.picking header, .picking footer, .picking #set, .picking details, .picking #remote > .card { display: none; }
+.picking main { max-width: none; padding-top: 12px; }

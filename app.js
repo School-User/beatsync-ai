@@ -1,9 +1,21 @@
 import { bindTrack } from './track.js';
 import { createStage } from './stage.js';
+import { bindHead } from './head.js';
+import { createSpatial } from './spatial.js';
+import { bindSurround } from './surround.js';
+import { bindSpotifySurround } from './spotify-surround.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
-const stage = createStage(audio, () => {
+const spatial = createSpatial(audio);
+let surround, copy = null;             // copy: server id of the loaded song, if it came from Music
+const clock = {
+  get currentTime() { return Math.max(0, audio.currentTime - (audio.ended ? 0 : spatial.delay())); },
+  get paused() { return audio.paused; },
+  get ended() { return audio.ended; },
+  get seeking() { return audio.seeking; },
+};
+const stage = createStage(clock, () => {
   audio.currentTime = 0;
   return audio.play();
 });
@@ -11,11 +23,13 @@ let A = null;
 audio.addEventListener('seeked', stage.resetGame);
 audio.addEventListener('play', () => { if (audio.currentTime < 0.5) stage.resetGame(); });
 
-let demo;
+let demo, request;                     // request: the Spotify pick still being opened
 const load = bindTrack($('file'), audio, {
   status: message => ($('status').textContent = message),
   cancel: $('cancel'),
   reset(file) {
+    request = copy = null;
+    surround?.clear();
     $('filename').textContent = file.name;
     A = null;
     $('results').style.display = 'none';
@@ -39,6 +53,7 @@ const load = bindTrack($('file'), audio, {
     updateError();
     audio.hidden = false;
     stage.setTrack(A);
+    surround?.ready(copy);
   },
   moods(scores) {
     A.moods = scores;
@@ -85,3 +100,68 @@ $('analyze-demo').onclick = () => {
   load(demo.file, { fallback: demo.score });
   $('real').value = demo.score.bpm;
 };
+
+// The local demo server adds a Spotify song picker. It returns the id of the user's
+// own copy in Music, so the AI analyzes that file. No Spotify audio is used.
+if (location.origin === 'http://127.0.0.1:18763') {
+  const origin = 'http://127.0.0.1:18764';
+  const choose = document.createElement('button');
+  choose.className = 'spotify-pick';
+  choose.textContent = 'Choose from Spotify';
+  const chooser = document.createElement('dialog');
+  chooser.className = 'chooser';
+  chooser.innerHTML = `<div class="row" style="justify-content:space-between;margin:0 0 8px"><strong>Choose from Spotify</strong><button>Close</button></div>
+    <iframe title="Spotify songs"></iframe>`;
+  $('choose').append(choose);
+  const head = document.createElement('button');
+  head.className = 'spotify-pick';
+  head.textContent = 'Head tracking';
+  head.setAttribute('aria-pressed', 'false');
+  const tools = document.createElement('div');
+  tools.className = 'row head-tools';
+  tools.append(head);
+  $('choose').append(tools);
+  const live = document.createElement('button');
+  live.textContent = 'Spotify surround';
+  live.setAttribute('aria-pressed', 'false');
+  const liveNote = document.createElement('span');
+  liveNote.className = 'note';
+  liveNote.setAttribute('role', 'status');
+  const spotify = bindSpotifySurround(live, liveNote);
+  bindHead(head, { set: spatial.set, turn(right) { spatial.turn(right); spotify.turn(right); } }, stage.look);
+  const around = document.createElement('button');
+  around.textContent = 'Surround';
+  around.setAttribute('aria-pressed', 'false');
+  const aroundNote = document.createElement('span');
+  aroundNote.className = 'note';
+  aroundNote.setAttribute('role', 'status');
+  tools.append(around, aroundNote, live, liveNote);
+  surround = bindSurround(around, aroundNote, audio, spatial);
+  document.body.append(chooser);
+  const frame = chooser.querySelector('iframe');
+  chooser.querySelector('button').onclick = () => chooser.close();
+  choose.onclick = () => {
+    if (!frame.src) frame.src = origin + '/#deck-S';       // S for stage; the DJ page uses A and B
+    chooser.showModal();
+  };
+  audio.addEventListener('play', () => { if (frame.src) frame.contentWindow.postMessage('pause-spotify', origin); });
+  window.addEventListener('message', async ({ origin: from, source, data }) => {
+    if (from !== origin || source !== frame.contentWindow) return;
+    if (data === 'pause-decks') return audio.pause();
+    if (data?.deck !== 'S' || typeof data.load !== 'string' || typeof data.title !== 'string') return;
+    chooser.close();
+    const mine = request = {};
+    $('status').textContent = 'Opening your copy...';
+    try {
+      const res = await fetch('library/' + encodeURIComponent(data.load));
+      if (!res.ok) throw new Error();
+      const file = new File([await res.blob()], data.title);
+      if (request !== mine) return;                        // another song was chosen meanwhile
+      $('file').value = '';
+      load(file);
+      copy = data.load;                    // after load, which clears it
+    } catch {
+      if (request === mine) $('status').textContent = 'Could not open that song. Choose it again.';
+    }
+  });
+}

@@ -6,12 +6,19 @@ import json
 import mimetypes
 import re
 import secrets
+import shutil
+import subprocess
 import threading
 import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
+
+import head
+import library
+import spotify_surround
+import surround
 
 ROOT = Path(__file__).resolve().parent
 SETTINGS = Path.home() / '.config/spotifast/settings.json'
@@ -66,6 +73,17 @@ def spotify(host, path, method='GET', token=None, body=None):
         if code == 401 or (host == ACCOUNTS and code == 400):
             raise Problem(401, 'Sign in again to renew Spotify access.')
         if code == 403:
+            try:
+                error = json.loads(response.read())['error']
+                reason, detail = str(error.get('reason')), str(error.get('message'))
+            except (ValueError, KeyError, AttributeError, TypeError):
+                reason = detail = ''
+            print(f'Spotify refused {method}: {detail[:80]!r} ({reason[:40]})', flush=True)
+            if reason == 'PREMIUM_REQUIRED':
+                raise Problem(code, 'Spotify says this account needs Premium for playback controls.')
+            if 'restrict' in detail.lower():
+                raise Problem(code, 'Spotify does not let other apps control the device that is active now. '
+                                    'Start the song in your Spotify app instead.')
             raise Problem(code, 'Spotify denied this action. Check app access, Premium and device permissions.')
         if code == 404:
             message = ('Open Spotify and play a song on the device first.' if '/me/player' in path
@@ -78,6 +96,17 @@ def spotify(host, path, method='GET', token=None, body=None):
         raise Problem(502, 'Could not reach Spotify. Check your connection.') from None
     finally:
         conn.close()
+
+
+def spotifast(action, uri=None):
+    """Control the Spotifast app on this laptop directly. False if it is not running or refuses."""
+    call = ['OpenUri', 's', uri] if uri else [action.capitalize()]
+    try:
+        return subprocess.run(['busctl', '--user', '--auto-start=no', 'call', 'org.mpris.MediaPlayer2.spotifast',
+                               '/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player', *call],
+                              capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def authorize():
@@ -102,13 +131,20 @@ def track(item):
     if not item or item.get('type') != 'track' or item.get('is_local') or not item.get('id'):
         return None
     images = item.get('album', {}).get('images') or []
+    artists = [a['name'] for a in item['artists']]
+    copy, exact = library.match(item['name'], artists, item.get('duration_ms', 0) / 1000) or (None, False)
     return dict(id=item['id'], name=item['name'], explicit=item.get('explicit', False),
-                artist=', '.join(a['name'] for a in item['artists']),
-                art=images[0]['url'] if images else '')
+                artist=', '.join(artists), art=images[0]['url'] if images else '', copy=copy, exact=exact)
 
 
 def command(session, args):
     action = args.get('action')
+    if action == 'mine':                    # needs no Spotify access
+        query, at = args.get('q', ''), args.get('offset', 0)
+        if not isinstance(query, str) or len(query) > 120 or type(at) is not int or at < 0:
+            raise Problem(400, 'Invalid search.')
+        rows = library.listing(query)
+        return dict(items=rows[at:at + 20], more=len(rows) > at + 20)
     if not session or 'access' not in session:
         raise Problem(401, 'Connect Spotify first.')
     if session['expires'] <= time.monotonic():
@@ -127,14 +163,18 @@ def command(session, args):
     if key is not None and (not isinstance(key, str) or not re.fullmatch(r'[A-Za-z0-9]{22}', key)):
         raise Problem(400, 'Invalid Spotify item.')
     if action in ('play', 'pause', 'previous', 'next'):
-        body = None
+        body = uri = None
         if action == 'play' and key:
             kind = args.get('kind', 'track')
             if kind not in ('track', 'album', 'playlist'):
                 raise Problem(400, 'Choose a track, album or playlist.')
             uri = f'spotify:{kind}:{key}'
             body = {'uris': [uri]} if kind == 'track' else {'context_uri': uri}
-        api('me/player/' + action, 'PUT' if action in ('play', 'pause') else 'POST', body)
+        try:
+            api('me/player/' + action, 'PUT' if action in ('play', 'pause') else 'POST', body)
+        except Problem as err:              # refused, or no active device: try the app on this laptop
+            if err.code not in (403, 404) or not spotifast(action, uri):
+                raise
         return {'ok': True}
 
     offset = args.get('offset', 0)
@@ -166,11 +206,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', mime)
         self.send_header('Content-Length', str(len(data)))
         self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('X-Frame-Options', 'SAMEORIGIN')
-        if self.server.origin == REMOTE:
+        if self.server.origin != REMOTE:
+            self.send_header('X-Frame-Options', 'SAMEORIGIN')
+        else:    # only the DJ page may show the remote, as its song picker
             self.send_header('Referrer-Policy', 'no-referrer' if self.path.startswith('/login') else 'same-origin')
             self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' https://i.scdn.co; "
-                             "base-uri 'none'; frame-ancestors 'none'; object-src 'none'")
+                             f"base-uri 'none'; frame-ancestors {SITE}; object-src 'none'")
         if cookie is not None:
             ttl = 7200 if cookie else 0
             self.send_header('Set-Cookie', f'{COOKIE}={cookie}; Path=/; Max-Age={ttl}; SameSite=Lax; HttpOnly')
@@ -179,10 +220,64 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def events(self, items):
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        try:
+            for item in items:             # a closed page makes the next write fail
+                self.wfile.write(f'data: {json.dumps(item)}\n\n'.encode())
+        except OSError:
+            pass
+        finally:
+            items.close()
+            self.close_connection = True
+
+    def send_flac(self, path):
+        try:
+            file = path.open('rb')
+        except OSError:
+            raise Problem(404, 'This song has no surround version yet.') from None
+        with file:
+            self.send_response(200)
+            self.send_header('Content-Type', 'audio/flac')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(path.stat().st_size))
+            self.end_headers()
+            try:
+                shutil.copyfileobj(file, self.wfile)
+            except OSError:
+                pass                        # the page closed or chose another song
+
     def serve_site(self, path):
+        if path == '/head':
+            return self.events(head.stream())
+        if path == '/spotify-surround' or path.startswith('/spotify-surround/'):
+            # These change the sound output, so other websites may not trigger them.
+            if self.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin':
+                raise Problem(403, 'Use the BeatSync page.')
+            if path == '/spotify-surround':
+                return self.events(spotify_surround.stream())
+            if not re.fullmatch(r'/spotify-surround/turn/-?\d\.\d{3}', path):
+                raise Problem(404, 'Unknown file.')
+            spotify_surround.turn(float(path.rsplit('/', 1)[1]))
+            return self.reply({'ok': True})
+        if path.startswith('/surround/'):
+            song = library.songs.get(path[10:].removesuffix('.flac'))
+            if not song or not song['path'].is_file():
+                raise Problem(404, 'Song not found.')
+            if not path.endswith('.flac'):
+                return self.events(surround.prepare(song['path']))
+            return self.send_flac(surround.output(song['path']))
         name = path[1:] or 'index.html'
         if name == 'spotify.html':
             return self.reply(code=303, location=REMOTE + '/')
+        if name.startswith('library/'):
+            song = library.songs.get(name[8:])
+            if not song or not song['path'].is_file():
+                raise Problem(404, 'Song not found.')
+            return self.reply(song['path'].read_bytes(), mime=mimetypes.guess_type(song['path'].name)[0] or 'audio/ogg')
         # No directory listings, dotfiles, local settings, source logs or private endpoints.
         if not re.fullmatch(r'[a-z-]+\.(js|html|css)|models/[a-z_]+/[\w.-]+|models/LICENSE.txt|test/[\w.-]+\.(wav|html)', name):
             raise Problem(404, 'Unknown file.')
@@ -190,7 +285,7 @@ class Handler(BaseHTTPRequestHandler):
         if not file.is_relative_to(ROOT) or not file.is_file():
             raise Problem(404, 'Unknown file.')
         data = file.read_bytes()
-        if name in ('index.html', 'dj.html', 'youtube.html'):
+        if name in ('index.html', 'live.html', 'dj.html', 'youtube.html'):
             data = data.replace(b' <a href="spotify.html">Spotify</a>', b'')
             data = data.replace(b'</nav>', f' <a href="{REMOTE}/" rel="noreferrer">Spotify</a></nav>'.encode())
         self.reply(data, mime=mimetypes.guess_type(name)[0] or 'application/octet-stream')
@@ -283,6 +378,7 @@ def server(origin):
 
 
 if __name__ == '__main__':
+    library.start()
     with server(SITE) as site, server(REMOTE) as remote:
         threading.Thread(target=site.serve_forever, daemon=True).start()
         print(f'BeatSync {SITE}/   Spotify {REMOTE}/   Stop with Ctrl+C', flush=True)

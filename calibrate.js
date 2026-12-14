@@ -1,6 +1,8 @@
 // Optional delay test: tap along to clicks and measure how late the taps arrive.
-// Clicks are a full second apart so any delay up to 500 ms belongs to one click.
-const GAP = 1, WARMUP = 2, CLICKS = 12, LIMIT = 500;
+// Space clicks farther apart than the full ±500 ms measurement window.
+// At a one-second interval a late tap could also be the next early tap.
+export const CLICK_GAP = 1.2;
+const WARMUP = 2, CLICKS = 12, LIMIT = 500;
 const MIN_TAPS = 6, MAX_SPREAD = 60;   // Reject sparse taps and high variation between clicks.
 
 const median = a => {
@@ -13,8 +15,8 @@ const median = a => {
 export function tapDelay(taps, first) {
   const byClick = new Map();
   for (const t of taps) {
-    const i = Math.round((t - first) / GAP);
-    if (i >= WARMUP && i < CLICKS && !byClick.has(i)) byClick.set(i, (t - first - i * GAP) * 1000);
+    const i = Math.round((t - first) / CLICK_GAP);
+    if (i >= WARMUP && i < CLICKS && !byClick.has(i)) byClick.set(i, (t - first - i * CLICK_GAP) * 1000);
   }
   const delays = [...byClick.values()];
   if (delays.length < MIN_TAPS) return null;
@@ -32,7 +34,7 @@ export function bindCalibration(button, onApply, pause) {
   dialog.setAttribute('aria-label', 'Measure delay');
   dialog.innerHTML = `
     <p><strong>Measure delay</strong></p>
-    <p>Use the speakers or headphones you play with. You will hear ${CLICKS} quiet clicks, one per second.
+    <p>Use the speakers or headphones you play with. You will hear ${CLICKS} quiet clicks, one every ${CLICK_GAP} seconds.
       Tap along with the sound using touch, the mouse, Space or Enter.</p>
     <button type="button" data-tap hidden style="width: 100%; padding: 28px; touch-action: manipulation">Tap</button>
     <p role="status"></p>
@@ -89,14 +91,14 @@ export function bindCalibration(button, onApply, pause) {
       if (ctx !== audio) return;          // cancelled while audio was starting
       first = audio.currentTime + 1;
       for (let i = 0; i < CLICKS; i++) {
-        const t = first + i * GAP, osc = audio.createOscillator(), gain = audio.createGain();
+        const t = first + i * CLICK_GAP, osc = audio.createOscillator(), gain = audio.createGain();
         osc.frequency.value = 1000;
         gain.gain.setValueAtTime(0.12, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
         osc.connect(gain).connect(audio.destination);
         osc.start(t);
         osc.stop(t + 0.05);
-        if (i === CLICKS - 1) osc.onended = () => { if (ctx === audio) timer = setTimeout(finish, GAP * 500); };
+        if (i === CLICKS - 1) osc.onended = () => { if (ctx === audio) timer = setTimeout(finish, LIMIT); };
       }
       status.textContent = 'Tap with each click.';
     } catch {

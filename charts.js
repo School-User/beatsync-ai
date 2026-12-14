@@ -3,6 +3,8 @@
 const prefix = 'beatsync:chart:1:';
 const latencyKey = 'beatsync:delay:1';
 const validId = id => typeof id === 'string' && /^[\w-]{11}$/.test(id);
+// Saved charts may also belong to a Spotify track. Shared links are YouTube only.
+const storedId = id => validId(id) || (typeof id === 'string' && /^[A-Za-z0-9]{22}$/.test(id));
 export const MAX_SECTIONS = 64;
 const maxSeconds = 12 * 3600;
 
@@ -35,7 +37,7 @@ export function readHash(hash) {
 
 // Storage can be unavailable, full, or contain an obsolete chart.
 export function loadChart(id) {
-  if (!validId(id)) return null;
+  if (!storedId(id)) return null;
   try {
     const chart = JSON.parse(localStorage.getItem(prefix + id));
     return validChart(chart) ? chart : null;
@@ -43,7 +45,7 @@ export function loadChart(id) {
 }
 
 export function storeChart(id, chart) {
-  if (!validId(id)) return false;
+  if (!storedId(id)) return false;
   try {
     if (chart === null) localStorage.removeItem(prefix + id);
     else if (validChart(chart)) localStorage.setItem(prefix + id, JSON.stringify(chart));

@@ -65,3 +65,11 @@ canvas.complete { display: none; }
   .demo-picker { border-left: none; border-top: 1px solid #383545; padding: 12px 0 0; }
   .picker { padding: 10px; }
 }
+
+/* Spotify song picker, shown only by the local demo server. */
+.chooser { width: min(760px, 94vw); height: min(760px, 90vh); box-sizing: border-box; background: #0b0b12; color: #eee; border: 1px solid #535164; border-radius: 12px; }
+.chooser[open] { display: flex; flex-direction: column; }
+.chooser iframe { flex: 1; width: 100%; border: 0; }
+.chooser::backdrop { background: #000a; }
+#choose .spotify-pick { justify-self: start; cursor: pointer; }
+.head-tools, .head-tools .row { margin: 0; }

@@ -3,9 +3,11 @@ import base64
 import hashlib
 import http.client
 import json
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit, parse_qs
 
@@ -91,6 +93,61 @@ class PrivateRemote(unittest.TestCase):
         self.assertEqual(self.request('/login?code=test&state=invalid')[1], '/?error=state')
         self.assertEqual(self.request('/api', {'action': 'now'})[0], 401)
         self.assertFalse(self.requests)
+
+    def test_local_copies(self):
+        with tempfile.NamedTemporaryFile(suffix='.mp3') as f:
+            f.write(b'sound')
+            f.flush()
+            song = dict(path=Path(f.name), seconds=100, names=[(' artist ', 'test song')])
+            with patch.dict(demo.library.songs, {'copy-id': song}, clear=True):
+                self.connect()
+                self.track['duration_ms'] = 101000
+                _, _, body = self.request('/api', {'action': 'search', 'q': 'demo'})
+                item = json.loads(body)['items'][0]
+                self.assertEqual((item['copy'], item['exact']), ('copy-id', True))
+                self.assertNotIn(f.name.encode(), body)
+                self.assertEqual(self.request('/library/copy-id')[0], 404)      # files are on the site only
+                with patch.object(demo, 'SITE', self.server.origin), patch.object(demo, 'REMOTE', 'http://other'):
+                    self.assertEqual(self.request('/library/copy-id')[::2], (200, b'sound'))
+                    for bad in ['/library/', '/library/nope', '/library/../demo.py', '/library/' + f.name]:
+                        self.assertEqual(self.request(bad)[0], 404)
+
+    def test_refused_playback_uses_the_local_app(self):
+        self.connect()
+        play = {'action': 'play', 'id': self.id}
+        for code, works, expected in [(403, True, 200), (403, False, 403), (404, True, 200), (429, True, 429)]:
+            with patch.object(demo, 'spotify', side_effect=demo.Problem(code, 'refused')), \
+                    patch.object(demo, 'spotifast', return_value=works) as app:
+                self.assertEqual(self.request('/api', play)[0], expected)
+                if code != 429:
+                    app.assert_called_once_with('play', 'spotify:track:' + self.id)
+
+    def test_surround(self):
+        with tempfile.TemporaryDirectory() as folder:
+            song, made = Path(folder, 'song.mp3'), Path(folder, 'made.flac')
+            song.write_bytes(b'sound')
+            with patch.dict(demo.library.songs, {'copy-id': dict(path=song)}, clear=True), \
+                    patch.object(demo, 'SITE', self.server.origin), patch.object(demo, 'REMOTE', 'http://other'), \
+                    patch.object(demo.surround, 'output', return_value=made), \
+                    patch.object(demo.surround, 'PYTHON', Path(folder, 'missing')):
+                self.assertIn(b'not set up', self.request('/surround/copy-id')[2])
+                self.assertEqual(self.request('/surround/copy-id.flac')[0], 404)
+                made.write_bytes(b'six channels')
+                self.assertIn(b'ready', self.request('/surround/copy-id')[2])
+                self.assertEqual(self.request('/surround/copy-id.flac')[::2], (200, b'six channels'))
+                self.assertEqual(self.request('/surround/other')[0], 404)
+
+    def test_spotify_surround(self):
+        def events():
+            yield {'say': 'on'}
+        with patch.object(demo, 'SITE', self.server.origin), patch.object(demo, 'REMOTE', 'http://other'), \
+                patch.object(demo.spotify_surround, 'stream', events), patch.object(demo.spotify_surround, 'turn') as turn:
+            self.assertIn(b'"on"', self.request('/spotify-surround')[2])
+            self.assertEqual(self.request('/spotify-surround/turn/-0.500')[0], 200)
+            turn.assert_called_once_with(-0.5)
+            self.assertEqual(self.request('/spotify-surround/turn/nan')[0], 404)
+            for script in demo.ROOT.glob('*.js'):
+                self.assertEqual(self.request('/' + script.name)[0], 200, script.name)
 
     def test_controls_and_disconnect(self):
         self.connect()

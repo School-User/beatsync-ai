@@ -27,8 +27,22 @@ The remote keeps tokens in server memory. Sessions expire after two hours. Reloa
 of this project cannot access the private API. Keep the server on loopback and avoid public tunnels.
 The API does not expose a general HTTP proxy, credential endpoint or directory listing.
 
-Run `python3 -B -m unittest discover -s test -p test_demo.py` for offline tests with fake credentials.
+Run `python3 -B -m unittest discover -s test` for offline tests with fake credentials.
 The white Spotify logo comes from [Spotify’s official brand assets](https://developer.spotify.com/documentation/design).
+
+## Choose a song from Spotify
+
+The local **Light show & game** page and each deck on the DJ screen have **Choose from Spotify**. Browse a playlist or search, then press
+**Load**. The song is matched by title and artist to your own file in `~/Music`, and that file is
+loaded, so the beat tracker, game, SYNC and EQ all work. No Spotify audio is used.
+The picker opens on **Songs I can use**, which lists your Music folder. Type an artist or title first to narrow it.
+
+- **Ready to use**: your copy is within 8 seconds of Spotify's length.
+- **Your copy is a different length**: often a music video or another edit.
+- **Not in your Music folder**: **Play in Spotify** pauses the decks and plays it in the Spotify app.
+  Starting a deck then pauses Spotify again.
+
+The folder is read when the server starts, so restart it after adding songs. Lengths and tags need `ffprobe`.
 
 ## Spotify on the local DJ screen
 
@@ -45,9 +59,64 @@ Spotify streams stay in the Spotify app. EQ, beat sync and crossfading apply to 
 Use **+ Pick** to choose up to six tracks from search, playlists or the current song.
 **Present** hides the library, keeps the current track visible and requests full screen.
 Press 1–6 to choose a song or Space to pause and resume. **Edit picks** returns to setup.
-The picks live only in the open remote window. Closing it or disconnecting clears them.
+The picks are saved in this browser and come back after you sign in again. **Disconnect** clears them.
 
 For hands-on mixing, use **Load demo decks** then **Play both**. The two original
 eight-bar loops start at 120 and 128 BPM. Try SYNC on B to match A, then move
 the crossfader or lower the bass on one deck. The loops use their built-in timing
 and work without a Spotify connection. Loading files runs the actual beat tracker.
+
+## Surround sound
+
+Songs are stereo, so there is nothing to put behind you until they are split. Pick a song from
+**Songs I can use** on the **Light show & game** page, then select **Surround**. `surround.py` runs
+[Demucs](https://github.com/adefossez/demucs) (MIT), a neural network that separates vocals, drums, bass and
+other instruments. It mixes them into a 5.1 file, and `spatial.js` places the channels around your head with
+the browser's 3D audio and a short room echo. Use headphones. With **Head tracking** on too, everything stays
+in place as you turn.
+
+The first time takes about 15 to 30 seconds per song on the GPU. Finished songs are kept in
+`/mnt/1tb/beatsync-surround/songs` (about 40 MB each) and can be deleted at any time. Demucs lives in
+`/mnt/1tb/beatsync-surround/lib` and uses ComfyUI's PyTorch in `/mnt/1tb/ComfyUI/.venv`. To set it up again:
+
+```sh
+uv pip install --python /mnt/1tb/ComfyUI/.venv/bin/python --target /mnt/1tb/beatsync-surround/lib \
+  --no-deps demucs julius lameenc
+```
+
+Then run `surround.py` once without `HF_HUB_OFFLINE` so it can download the model.
+
+### Spotify
+
+**Spotify surround** works live on any song in the Spotifast app, without splitting it. `spotify_surround.py`
+sends only Spotifast's sound through virtual speakers in PipeWire. What both stereo channels share stays in
+front, and what differs goes behind you. This is less precise than splitting a file. It follows
+**Head tracking**, and turns off when you select it again or close the page. Nothing is recorded, and the
+light show and game still need your own files.
+
+## Head tracking (Sony headphones)
+
+On the local **Light show & game** page, select **Head tracking**. The song stays in front of you as you
+turn your head, and the light show moves to where you look. It works with headphones that use the
+[Android head tracker protocol](https://source.android.com/docs/core/interaction/sensors/head-tracker-hid-protocol),
+such as the ULT WEAR and WH-1000XM5.
+
+1. Connect the headphones to this laptop over Bluetooth and choose them as the sound output.
+2. Select **Head tracking**, face the screen and select **Recenter**.
+3. If the sound turns with you, or the lights go the wrong way, turn on **Reverse**.
+
+**Use webcam** adds face tracking with MediaPipe Face Landmarker, a neural network. It finds where your face
+points, removes drift from the headphones and sets **Reverse** by itself after a few head turns. It also works
+without the headphones. Video is processed in the browser and never saved or sent. The library loads from
+jsDelivr; the model (Apache-2.0, Google) is in `models/face_landmarker/`.
+
+Songs play quieter with head tracking on, because the 3D effect would distort loud ones. Turn the volume up.
+Turn off other surround processing, such as `surround on`, while using this. `python3 head.py` checks the
+sensor without the page. Reading it needs `/etc/udev/rules.d/70-sony-head-tracker.rules`:
+
+```
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="0005:1915:EEEE.*", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="0005:054C:0F1E.*", TAG+="uaccess"
+```
+
+The steps to wake the sensor come from [sony-head-tracker](https://github.com/NicholasSlattery/sony-head-tracker) (MIT).
