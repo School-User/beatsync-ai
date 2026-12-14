@@ -70,6 +70,18 @@ python3 -m http.server 8000   # then open http://localhost:8000
 Use a browser that supports module workers. Serve the files over HTTP so the browser can load
 the worker and models. The libraries load from jsDelivr, which requires an internet connection.
 
+## Try a round without uploading a song
+
+Select **Try demo** or open [Neon Loop](./#demo). Choose **Rhythm game**, set the
+difficulty, and press play. The 18-second synth track and its 120 BPM chart work
+offline once loaded. **Analyze demo with AI** runs the usual beat tracker and
+mood models on the same audio. Loading those libraries may require internet access.
+
+Play with A S D F G, the number keys 1–5, or the five colored pads. At the end
+you can check your timing, see your best combo and select **Play again**.
+Full rounds save the best score for each chart and difficulty in this browser.
+Seeking past notes starts a practice run.
+
 ## How the game makes its notes
 
 Notes go on the beats the beat tracker found (Easy: every other beat, Hard: plus loud half-beats).
@@ -83,7 +95,7 @@ It checks cancellation, DJ analysis, early beat delivery, tempo within 1 BPM and
 scores on the included 90 and 120 BPM tracks. Run `python3 test/make_clicks.py` to regenerate them.
 
 Open [the playlist test](http://localhost:8000/test/playlist.html) to test chart recall, stale
-player events, tempo changes and sharing with a simulated player and isolated storage.
+player events, tempo changes, sharing, game replay and playback errors with a simulated player and isolated storage.
 
 Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube link parsing and tap tempo, plus beat maps, calibration, storage and sharing.
 
@@ -91,6 +103,7 @@ Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube l
 
 - `index.html`: page and styles
 - `app.js` manages local playback and results
+- `demo-track.js` generates the original demo track and its chart in a worker
 - `stage.js` runs the shared light show and game
 - `youtube.html` and `youtube.js` connect the YouTube player to the stage
 - `youtube-beats.js` parses links and builds practice charts from user timing

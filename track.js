@@ -12,8 +12,10 @@ export function bindTrack(input, audio, { reset, ready, status, moods, cancel })
     else input.value = '';
   });
 
-  input.addEventListener('change', async () => {
-    const file = input.files[0];
+  input.addEventListener('change', () => load(input.files[0]));
+  return load;
+
+  async function load(file, { preset, fallback } = {}) {
     if (!file) return;
     active?.abort();
     active = new AbortController();
@@ -25,7 +27,17 @@ export function bindTrack(input, audio, { reset, ready, status, moods, cancel })
       URL.revokeObjectURL(url);
       url = null;
     }
-    reset();
+    reset(file);
+    function playChart(beats) {
+      audio.src = url = URL.createObjectURL(file);
+      ready(beats);
+    }
+    if (preset) {
+      status('');
+      if (cancel) cancel.hidden = true;
+      playChart(preset);
+      return;
+    }
     if (cancel) {
       cancel.textContent = 'Cancel';
       cancel.hidden = false;
@@ -38,8 +50,7 @@ export function bindTrack(input, audio, { reset, ready, status, moods, cancel })
       const result = await analyze(buffer, status, {
         signal, mood: !!moods,
         onBeats(beats) {
-          audio.src = url = URL.createObjectURL(file);
-          ready(beats);
+          playChart(beats);
           if (cancel) cancel.textContent = 'Skip mood analysis';
         },
       });
@@ -49,6 +60,9 @@ export function bindTrack(input, audio, { reset, ready, status, moods, cancel })
       if (url && moods) {
         moods(null);
         status(`Mood unavailable: ${err.message || err}. You can still play the song.`);
+      } else if (fallback) {
+        playChart(fallback);
+        status('Analysis unavailable. You can still play the built-in chart.');
       } else {
         input.value = '';
         status(`Could not load that file: ${err.message || err}`);
@@ -56,5 +70,5 @@ export function bindTrack(input, audio, { reset, ready, status, moods, cancel })
     } finally {
       if (!signal.aborted && cancel) cancel.hidden = true;
     }
-  });
+  }
 }

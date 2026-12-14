@@ -28,3 +28,40 @@ a { color: #f9c; }
 @media (max-width: 600px) { #results { grid-template-columns: 1fr; } }
 nav a { margin-right: 12px; }
 nav a[aria-current] { color: #fff; text-decoration: none; font-weight: 700; }
+
+/* Large targets stay usable even when the canvas scales down to a phone. */
+.lane-pads { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
+.lane-pads button {
+  min-width: 0; min-height: 54px; font-weight: 700; font-size: 1.12em;
+  color: hsl(var(--hue) 90% 78%); border-color: hsl(var(--hue) 55% 40%);
+  background: hsl(var(--hue) 45% 13%); cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.lane-pads .lit, .lane-pads button:active { background: hsl(var(--hue) 85% 68%); color: #080812; }
+canvas.complete { display: none; }
+.round { text-align: center; padding: clamp(16px,5vw,48px) 12px; margin: 12px 0; }
+.grade { font-size: 5rem; font-weight: 900; color: #fc4dce; line-height: 1.1; }
+.round strong { font-size: 1.65rem; }
+.round p { margin: 8px 0; color: #c6c6de; }
+.judgments { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.judgments span:first-child { color: #7f9; }
+.judgments span:last-child { color: #ff909d; }
+.round button { font-weight: 700; background: #f0c; color: #100815; padding: 10px 24px; cursor: pointer; }
+
+#choose { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; align-items: center; padding: 18px; }
+.song-picker, .demo-picker { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.song-picker { position: relative; }
+#file { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; margin: 0; }
+.picker { background: #f0c; color: #110b1b; padding: 10px 16px; font-weight: 700; border-radius: 8px; cursor: pointer; }
+.song-picker:focus-within .picker { outline: 2px solid #fff; outline-offset: 4px; }
+#filename { color: #bdbccc; font-size: .92em; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.demo-picker { border-left: 1px solid #383545; padding-left: 18px; justify-content: space-between; }
+.demo-picker .note { display: block; color: #bdbccc; }
+#demo, .picker { flex-shrink: 0; }
+#demo, #analyze-demo { border-color: #7b6686; cursor: pointer; }
+#demo:hover, #analyze-demo:hover { border-color: #f9c; }
+@media (max-width: 780px) {
+  #choose { grid-template-columns: 1fr; padding: 14px; }
+  .demo-picker { border-left: none; border-top: 1px solid #383545; padding: 12px 0 0; }
+  .picker { padding: 10px; }
+}

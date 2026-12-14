@@ -3,15 +3,20 @@ import { createStage } from './stage.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
-const stage = createStage(audio);
+const stage = createStage(audio, () => {
+  audio.currentTime = 0;
+  return audio.play();
+});
 let A = null;
 audio.addEventListener('seeked', stage.resetGame);
 audio.addEventListener('play', () => { if (audio.currentTime < 0.5) stage.resetGame(); });
 
-bindTrack($('file'), audio, {
+let demo;
+const load = bindTrack($('file'), audio, {
   status: message => ($('status').textContent = message),
   cancel: $('cancel'),
-  reset() {
+  reset(file) {
+    $('filename').textContent = file.name;
     A = null;
     $('results').style.display = 'none';
     $('real').value = '';
@@ -22,8 +27,15 @@ bindTrack($('file'), audio, {
     A = beats;
     $('results').style.display = 'grid';
     $('bpm').textContent = A.bpm.toFixed(1);
-    $('conf').textContent = A.confidence.toFixed(2);
-    $('moods').textContent = 'You can start playing while the models run.';
+    const preset = beats === demo?.score;
+    $('demo-info').hidden = !preset;
+    $('compare').hidden = $('tracker').hidden = $('mood-title').hidden = preset;
+    $('conf').textContent = A.confidence?.toFixed(2) ?? '–';
+    if (preset) {
+      $('moods').innerHTML = '<strong>Play the demo</strong><p>Choose Rhythm game or Light show, then press play.</p><p class="note">The demo uses its own beat chart and default colors. Choose Analyze demo with AI for mood scores and a new chart.</p>';
+    } else {
+      $('moods').textContent = 'You can start playing while the models run.';
+    }
     updateError();
     audio.hidden = false;
     stage.setTrack(A);
@@ -43,9 +55,33 @@ bindTrack($('file'), audio, {
 function updateError() {
   const real = parseFloat($('real').value);
   if (!A || !real) return ($('err').textContent = '');
-  const pct = (A.bpm - real) / real * 100;
+  const pct = Math.round((A.bpm - real) / real * 1000) / 10;
   // Beat trackers often lock onto half or double tempo, which still "feels" right.
   const octave = [0.5, 2].some(m => Math.abs(A.bpm * m - real) / real < 0.04) ? ' (half/double tempo)' : '';
   $('err').textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% off${octave}`;
 }
 $('real').addEventListener('input', updateError);
+
+// Prepare once in the background. Never replace an uploaded track until
+// the user chooses the sample. Once ready, the demo works without a network.
+const synth = new Worker(new URL('./demo-track.js', import.meta.url), { type: 'module' });
+synth.onmessage = ({ data }) => {
+  demo = data;
+  synth.terminate();
+  $('demo').disabled = false;
+  $('demo').textContent = 'Try demo';
+  if (location.hash === '#demo' && !$('file').files.length) $('demo').click();
+};
+synth.onerror = () => {
+  synth.terminate();
+  $('demo').textContent = 'Demo unavailable';
+};
+synth.postMessage('prepare');
+$('demo').onclick = () => {
+  $('file').value = '';
+  load(demo.file, { preset: demo.score });
+};
+$('analyze-demo').onclick = () => {
+  load(demo.file, { fallback: demo.score });
+  $('real').value = demo.score.bpm;
+};

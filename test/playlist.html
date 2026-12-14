@@ -35,6 +35,13 @@ class FakePlayer {
   getCurrentTime() { return this.time; }
   getPlayerState() { return this.state; }
   pauseVideo() { this.state = state.PAUSED; this.events.onStateChange({target:this, data:this.state}); }
+  seekTo(time) { this.time = time; }
+  playVideo() { this.state = state.PLAYING; this.events.onStateChange({target:this, data:this.state}); }
+  end() {
+    this.time = this.getDuration();
+    this.state = state.ENDED;
+    this.events.onStateChange({target:this, data:this.state});
+  }
   destroy() {}
 }
 async function open(hash = '') {
@@ -100,8 +107,24 @@ try {
   player.play(a);
   await waitFrame();
   check($('tempo').value === '150', 'Shared chart was not saved');
+  $('game').click();
+  const round = frame.contentDocument.querySelector('.round');
+  const pads = frame.contentDocument.querySelector('.lane-pads');
+  check(!pads.hidden && pads.children.length === 5, 'Missing game pads');
+  player.pauseVideo();
+  pads.firstElementChild.click();
+  check(!pads.querySelector('.lit'), 'Paused game accepted a hit');
+  player.playVideo();
+  player.end();
+  await waitFrame();
+  check(!round.hidden && pads.hidden && /[1-9]\d* missed/.test(round.textContent), 'Could not finish round');
+  round.querySelector('button').click();
+  await waitFrame();
+  check(player.time === 0 && round.hidden && !pads.hidden, 'Replay did not reset the game');
   $('forget').click();
   check($('cv').hidden, 'Forgotten chart is still active');
-  out.textContent = 'PASS · playlist recall, seek, realign, stale events, sharing and removal';
+  player.events.onError({ data: 5 });
+  check($('tools').hidden && $('message').querySelector('a')?.hash === '#demo', 'Missing playback fallback');
+  out.textContent = 'PASS · playlist recall, seek, realign, stale events, sharing, game replay, removal and playback errors';
 } catch (err) { out.textContent = 'FAIL\n' + err.stack; }
 </script>

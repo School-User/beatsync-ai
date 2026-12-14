@@ -11,7 +11,10 @@ let trackId, previousTime, previousFrame, taps = [], reference;
 let chart, preview, pending, currentSection, offset = 0, delay = loadDelay();
 $('delay').value = delay;
 const clock = { currentTime: 0, paused: true, ended: false };
-const stage = createStage(clock);
+const stage = createStage(clock, () => {
+  player.seekTo(0, true);
+  player.playVideo();
+});
 
 // A shared link only prepares the form. Loading YouTube still takes a click,
 // and previewing a chart cannot overwrite a local chart.
@@ -77,12 +80,19 @@ function resetTrack() {
 
 const errors = {
   2: 'YouTube did not recognize this link.',
-  5: 'The player could not play this video on this browser.',
+  5: 'YouTube stopped playback in this browser. Select Load player to retry or try another recording.',
   100: 'This video is private or unavailable.',
   101: 'The owner disabled embedding. Try another recording or open it in YouTube Music.',
   153: 'YouTube could not identify this site. Use HTTP or HTTPS and allow the browser to send its referrer.',
 };
 errors[150] = errors[101];
+
+function showPlayerError(message) {
+  const demo = document.createElement('a');
+  demo.href = './#demo';
+  demo.textContent = 'Play the built-in demo';
+  $('message').replaceChildren(message + ' ', demo);
+}
 
 $('load').addEventListener('submit', async e => {
   e.preventDefault();
@@ -141,6 +151,7 @@ $('load').addEventListener('submit', async e => {
           }
           clock.paused = data !== YT.PlayerState.PLAYING;
           clock.ended = data === YT.PlayerState.ENDED;
+          if (clock.ended) clock.currentTime = songTime();
           if (clock.paused) taps = [];
         },
         onError({ data }) {
@@ -148,12 +159,12 @@ $('load').addEventListener('submit', async e => {
           clearTimeout(timer);
           resetTrack();
           $('tools').hidden = true;
-          $('message').textContent = errors[data] || 'YouTube cannot play this item here. Try another link.';
+          showPlayerError(errors[data] || 'YouTube cannot play this item here. Try another link.');
         },
       },
     });
   } catch (err) {
-    if (session === id) $('message').textContent = err.message;
+    if (session === id) showPlayerError(err.message);
   }
 });
 
@@ -165,7 +176,7 @@ document.addEventListener('visibilitychange', () => {
 // including slower/faster playback rates and pauses while buffering.
 function updateClock(now) {
   requestAnimationFrame(updateClock);
-  if ($('tools').hidden) return;
+  if ($('tools').hidden || clock.ended) return;
   const t = player.getCurrentTime();
   if (!Number.isFinite(t)) return;
   clock.currentTime = songTime();
