@@ -20,7 +20,31 @@ If a mood model fails to load, the beat markers, game and playback still work.
 Each DJ deck analyzes its own song independently and skips the mood models. Selecting another
 file on either page stops the previous analysis for that player.
 
-Everything runs in the browser, so it works on GitHub Pages. Songs never leave your computer.
+Local files stay in your browser. The app works on GitHub Pages without a backend.
+
+## YouTube Music links
+
+Open [YouTube Music mode](youtube.html), paste a shared song or public playlist link from YouTube
+Music or YouTube, and select **Load player**. Press play in the embedded YouTube player.
+
+- Tap **Tap beat** at least four times. More taps improve the tempo estimate. If you know
+  the BPM, enter it and press **Set beat here** on a beat. Choose Light show or Rhythm game.
+- The manual chart follows a constant tempo. Adjust the offset if the notes arrive early or late.
+  Changing timing or seeking resets the score. Set a new tempo for each playlist item.
+- For changing tempos, music-driven lanes and mood colors, expand **Use AI with a matching file**
+  and choose your own copy of the same recording. BeatSync analyzes that file locally while the
+  YouTube player provides playback. A video with a two-second intro needs a +2000 ms offset
+  if the local recording starts immediately.
+- A watch link selects one video even if it contains a radio mix. To play a playlist,
+  share the playlist page itself. Some videos or playlists cannot be embedded.
+  If the player has keyboard focus, click the game canvas before using the lane keys.
+
+This mode uses the [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference)
+for playback and timing. It connects to YouTube only after you select **Load player**.
+It does not sign in to your library, extract stream audio, analyze the stream, or route it
+through the DJ decks. See [YouTube’s developer policies](https://developers.google.com/youtube/terms/developer-policies).
+Spotify playback is excluded because its [developer policy](https://developer.spotify.com/policy)
+restricts games, visual synchronization, audio analysis and mixing.
 
 ## Run locally
 
@@ -43,12 +67,15 @@ Open [the browser self-test](http://localhost:8000/test.html) with the local ser
 It checks cancellation, DJ analysis, early beat delivery, tempo within 1 BPM and all five mood
 scores on the included 90 and 120 BPM tracks. Run `python3 test/make_clicks.py` to regenerate them.
 
-Run `node --test test/*.test.mjs` to check note charts, scoring and SYNC math.
+Run `node --test test/*.test.mjs` to check charts, scoring, SYNC math, YouTube link parsing and tap tempo.
 
 ## Files
 
 - `index.html`: page and styles
-- `app.js`: UI and light show
+- `app.js` manages local playback and results
+- `stage.js` runs the shared light show and game
+- `youtube.html` and `youtube.js` connect the YouTube player to the stage
+- `youtube-beats.js` parses links and builds practice charts from user timing
 - `game.js`: rhythm game (chart builder + highway)
 - `dj.html`, `dj.js`: DJ mode
 - `beats.js`: shared beat math (phase, sync)
